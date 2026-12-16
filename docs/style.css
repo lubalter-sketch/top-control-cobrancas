@@ -81,3 +81,10 @@ small, #contact, #placeholder { color: var(--muted); }
 .weekly-scroll th, .weekly-scroll td { padding: .55rem; border-bottom: 1px solid var(--line); text-align: right; }
 .weekly-scroll th:first-child, .weekly-scroll td:first-child { text-align: left; min-width: 12rem; }
 
+
+.losses > summary { cursor: pointer; }
+#losses-count { color: var(--muted); margin-inline-start: .35rem; font-size: .9rem; }
+#losses-list table { width: 100%; border-collapse: collapse; }
+#losses-list td, #losses-list th { text-align: left; padding: .55rem; border-bottom: 1px solid var(--line); }
+#losses-list td:last-child { text-align: right; }
+

@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Cobranças | Top Control</title>
-<link rel="stylesheet" href="./style.css?v=comparativo">
+<link rel="stylesheet" href="./style.css?v=perdas">
 </head>
 <body><main>
 <header class="masthead">
@@ -26,6 +26,16 @@
 <p class="status" id="status" role="status"></p>
 <button type="button" class="plain" id="clear" hidden>Remover base deste navegador</button>
 </section>
+<details class="card losses" id="losses">
+<summary><strong>Perdas</strong> <span id="losses-count"></span></summary>
+<p><small>Clientes separados das cobranças. Os valores ficam salvos neste navegador e só mudam quando você importa um PDF aqui.</small></p>
+<form id="losses-form">
+<label>PDFs individuais de contas a receber<input id="losses-files" type="file" accept=".pdf" multiple required></label>
+<button id="losses-save">Cadastrar em Perdas</button>
+</form>
+<p id="losses-status" class="status" role="status"></p>
+<div id="losses-list" class="weekly-scroll"></div>
+</details>
 <section id="weekly" class="card" aria-labelledby="weekly-title" hidden>
 <h2 id="weekly-title">Comparativo semanal</h2>
 <div class="weekly-period"><label>Relatório anterior<select id="weekly-before"></select></label><label>Relatório mais recente<select id="weekly-after"></select></label></div>
@@ -55,5 +65,6 @@
 </div>
 </section>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=corte-relatorio"></script></body></html>
+</main><script type="module" src="./app.mjs?v=perdas"></script></body></html>
+
 

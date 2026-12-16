@@ -3,12 +3,14 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import {extractPdf,reconcile,currency} from './vendor/core.mjs';
 
 import { configureWeekly } from './weekly.mjs';
+import { configureLosses } from './losses.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
 let base;
 let result;
 let workbook;
+let activeReport;
 let selected;
 let downloadUrl;
 
@@ -43,7 +45,12 @@ async function restoreBase() {
   try {base=await localBase('readonly');} catch { /* A base pode ser carregada em cada sessão. */ }
   syncBase();
 }
-const weekly=configureWeekly(currency);
+const losses=configureLosses(currency,bytes=>extractPdf(pdfjs,bytes,{includeOpen:true}),async()=>{
+  weekly.refresh();
+  if(!activeReport || !base) return;
+  await showReport(activeReport,base);
+});
+const weekly=configureWeekly(currency,losses.exclude);
 const ready=Promise.all([restoreBase(),weekly.restore()]);
 
 $('clear').onclick=async () => {
@@ -52,6 +59,7 @@ $('clear').onclick=async () => {
     base=null;
     result=null;
     workbook=null;
+    activeReport=null;
     selected=null;
     if(downloadUrl) URL.revokeObjectURL(downloadUrl);
     downloadUrl=null;
@@ -75,13 +83,9 @@ $('import').onsubmit=async event => {
   alertUser('Conferindo os títulos do relatório…');
   try {
     const baseBytes=newFile ? await newFile.arrayBuffer() : base;
-    const nextWorkbook=new Excel.Workbook();
-    await nextWorkbook.xlsx.load(baseBytes.slice(0));
     const report=await extractPdf(pdfjs,await reportFile.arrayBuffer());
-    const clients=reconcile(nextWorkbook,report);
-    workbook=nextWorkbook;
-    result=clients;
-    selected=null;
+    await showReport(report,baseBytes);
+    activeReport=report;
     if(newFile) {
       base=baseBytes;
       try {await localBase('readwrite',base);} catch {
@@ -90,13 +94,6 @@ $('import').onsubmit=async event => {
       $('base').value='';
       syncBase();
     }
-    $('summary').textContent=clients.length+' clientes · '+clients.reduce((sum,c)=>sum+c.titles.length,0)
-      +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
-    $('edition').textContent='Relatório de '+report.date;
-    $('results').hidden=false;
-    $('search').value='';
-    $('group').value='';
-    renderList();
     try { await weekly.record(report); } catch { alertUser('Relatório aberto. O histórico semanal não pôde ser salvo neste navegador.',true); }
     if (!$('status').classList.contains('error')) alertUser('Relatório atualizado.');
   } catch(error) {
@@ -106,6 +103,22 @@ $('import').onsubmit=async event => {
     $('clear').disabled=false;
   }
 };
+
+async function showReport(report,baseBytes) {
+    const nextWorkbook=new Excel.Workbook();
+    await nextWorkbook.xlsx.load(baseBytes.slice(0));
+    const clients=reconcile(nextWorkbook,losses.exclude(report));
+    workbook=nextWorkbook;
+    result=clients;
+    selected=null;
+    $('summary').textContent=clients.length+' clientes · '+clients.reduce((sum,c)=>sum+c.titles.length,0)
+      +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
+    $('edition').textContent='Relatório de '+report.date;
+    $('results').hidden=false;
+    $('search').value='';
+    $('group').value='';
+    renderList();
+}
 
 const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
 function renderList() {
@@ -163,4 +176,5 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+
 

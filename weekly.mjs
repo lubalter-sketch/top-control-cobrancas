@@ -61,7 +61,7 @@ function historyOperation(write, report) {
   });
 }
 
-export function configureWeekly(currency) {
+export function configureWeekly(currency,filter = report => report) {
   const el=id=>document.getElementById('weekly'+(id ? '-'+id : ''));
   let reports=[];
   const metrics=[
@@ -87,7 +87,7 @@ export function configureWeekly(currency) {
       return;
     }
     try {
-      const {totals,rows}=compareReports(before,after);
+      const {totals,rows}=compareReports(filter(before),filter(after));
       el('note').textContent='Recebido por comparação soma os títulos que saíram da lista e as reduções de saldo.';
       for(const [key,label] of metrics) {
         if(key==='increase' && !totals.increase) continue;
@@ -141,8 +141,10 @@ export function configureWeekly(currency) {
   el('before').onchange=render;
   el('after').onchange=render;
   return {
+    refresh: render,
     async restore() { try {show(await historyOperation(false));} catch { /* O importador continua disponível. */ } },
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 

@@ -23772,7 +23772,7 @@ function historyOperation(write, report) {
     };
   });
 }
-function configureWeekly(currency2) {
+function configureWeekly(currency2, filter = (report) => report) {
   const el = (id) => document.getElementById("weekly" + (id ? "-" + id : ""));
   let reports = [];
   const metrics = [
@@ -23797,7 +23797,7 @@ function configureWeekly(currency2) {
       return;
     }
     try {
-      const { totals, rows } = compareReports(before, after);
+      const { totals, rows } = compareReports(filter(before), filter(after));
       el("note").textContent = "Recebido por compara\xE7\xE3o soma os t\xEDtulos que sa\xEDram da lista e as redu\xE7\xF5es de saldo.";
       for (const [key, label] of metrics) {
         if (key === "increase" && !totals.increase) continue;
@@ -23849,6 +23849,7 @@ function configureWeekly(currency2) {
   el("before").onchange = render;
   el("after").onchange = render;
   return {
+    refresh: render,
     async restore() {
       try {
         show(await historyOperation(false));
@@ -23861,12 +23862,122 @@ function configureWeekly(currency2) {
   };
 }
 
+// losses.mjs
+var storageKey = "top-control-perdas-v1";
+var clientKey = (cnpj, id) => cnpj + ":" + id;
+function lossEntries(report) {
+  const cnpj = report.scope?.cnpj;
+  if (!cnpj || report.clients.length !== 1) {
+    throw Error("Use um PDF individual de contas a receber para cada cliente.");
+  }
+  const [client] = report.clients;
+  return [{
+    cnpj,
+    id: client.id,
+    name: client.name,
+    date: report.date,
+    count: client.titles.length,
+    amount: client.titles.reduce((sum, title) => sum + title.value, 0)
+  }];
+}
+function configureLosses(currency2, readPdf, onChange) {
+  const el = (id) => document.getElementById("losses-" + id);
+  let entries = /* @__PURE__ */ new Map();
+  try {
+    entries = new Map(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
+  } catch {
+  }
+  function render() {
+    const data = [...entries.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    el("count").textContent = data.length ? data.length + " clientes \xB7 " + currency2(data.reduce((s, c) => s + c.amount, 0)) : "Cadastro separado";
+    const list = el("list");
+    list.replaceChildren();
+    if (!data.length) return;
+    const table = document.createElement("table");
+    const head = table.createTHead().insertRow();
+    for (const label of ["Cliente", "T\xEDtulos", "Saldo cadastrado", "Emiss\xE3o", ""]) {
+      const th = document.createElement("th");
+      th.textContent = label;
+      th.scope = "col";
+      head.append(th);
+    }
+    const body = table.createTBody();
+    for (const item of data) {
+      const row = body.insertRow();
+      for (const value of [item.name + " (#" + item.id + ")", item.count, currency2(item.amount), item.date]) row.insertCell().textContent = value;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plain";
+      button.textContent = "Retirar de Perdas";
+      button.setAttribute("aria-label", "Retirar de Perdas: " + item.name);
+      button.onclick = async () => {
+        const updated = new Map(entries);
+        updated.delete(clientKey(item.cnpj, item.id));
+        await save(updated, "Cliente retirado de Perdas.");
+      };
+      row.insertCell().append(button);
+    }
+    list.append(table);
+  }
+  async function save(next, message) {
+    const status = el("status");
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...next]));
+      entries = next;
+      render();
+      status.textContent = message;
+    } catch {
+      status.textContent = "N\xE3o foi poss\xEDvel guardar esses dados no navegador.";
+      return;
+    }
+    try {
+      await onChange();
+    } catch {
+      status.textContent = message + " Importe novamente o PDF semanal para atualizar a lista.";
+    }
+  }
+  el("form").onsubmit = async (event) => {
+    event.preventDefault();
+    const files = [...el("files").files];
+    el("save").disabled = true;
+    el("status").textContent = "Lendo os PDFs individuais\u2026";
+    const parsed = [];
+    const errors = [];
+    try {
+      for (const file of files) {
+        try {
+          parsed.push(...lossEntries(await readPdf(await file.arrayBuffer())));
+        } catch (error) {
+          errors.push(file.name + ": " + error.message);
+        }
+      }
+      if (!parsed.length) {
+        el("status").textContent = errors.join(" ");
+        return;
+      }
+      const next = new Map(entries);
+      for (const item of parsed) next.set(clientKey(item.cnpj, item.id), item);
+      await save(next, parsed.length + " PDF(s) cadastrado(s). " + errors.join(" "));
+      el("files").value = "";
+    } finally {
+      el("save").disabled = false;
+    }
+  };
+  render();
+  return {
+    exclude(report) {
+      return { ...report, clients: report.clients.filter((client) => !entries.has(clientKey(report.scope?.cnpj, client.id))) };
+    }
+  };
+}
+
 // browser.mjs
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 var $ = (id) => document.getElementById(id);
 var base;
 var result;
 var workbook;
+var activeReport;
 var selected;
 var downloadUrl;
 function localBase(mode, bytes) {
@@ -23910,7 +24021,12 @@ async function restoreBase() {
   }
   syncBase();
 }
-var weekly = configureWeekly(currency);
+var losses = configureLosses(currency, (bytes) => extractPdf(pdfjs, bytes, { includeOpen: true }), async () => {
+  weekly.refresh();
+  if (!activeReport || !base) return;
+  await showReport(activeReport, base);
+});
+var weekly = configureWeekly(currency, losses.exclude);
 var ready = Promise.all([restoreBase(), weekly.restore()]);
 $("clear").onclick = async () => {
   try {
@@ -23918,6 +24034,7 @@ $("clear").onclick = async () => {
     base = null;
     result = null;
     workbook = null;
+    activeReport = null;
     selected = null;
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     downloadUrl = null;
@@ -23942,13 +24059,9 @@ $("import").onsubmit = async (event) => {
   alertUser("Conferindo os t\xEDtulos do relat\xF3rio\u2026");
   try {
     const baseBytes = newFile ? await newFile.arrayBuffer() : base;
-    const nextWorkbook = new import_exceljs.default.Workbook();
-    await nextWorkbook.xlsx.load(baseBytes.slice(0));
     const report = await extractPdf(pdfjs, await reportFile.arrayBuffer());
-    const clients = reconcile(nextWorkbook, report);
-    workbook = nextWorkbook;
-    result = clients;
-    selected = null;
+    await showReport(report, baseBytes);
+    activeReport = report;
     if (newFile) {
       base = baseBytes;
       try {
@@ -23959,12 +24072,6 @@ $("import").onsubmit = async (event) => {
       $("base").value = "";
       syncBase();
     }
-    $("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c) => sum + c.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c) => sum + c.total, 0));
-    $("edition").textContent = "Relat\xF3rio de " + report.date;
-    $("results").hidden = false;
-    $("search").value = "";
-    $("group").value = "";
-    renderList();
     try {
       await weekly.record(report);
     } catch {
@@ -23978,6 +24085,20 @@ $("import").onsubmit = async (event) => {
     $("clear").disabled = false;
   }
 };
+async function showReport(report, baseBytes) {
+  const nextWorkbook = new import_exceljs.default.Workbook();
+  await nextWorkbook.xlsx.load(baseBytes.slice(0));
+  const clients = reconcile(nextWorkbook, losses.exclude(report));
+  workbook = nextWorkbook;
+  result = clients;
+  selected = null;
+  $("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c) => sum + c.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c) => sum + c.total, 0));
+  $("edition").textContent = "Relat\xF3rio de " + report.date;
+  $("results").hidden = false;
+  $("search").value = "";
+  $("group").value = "";
+  renderList();
+}
 var normalize = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 function renderList() {
   const search = normalize($("search").value);

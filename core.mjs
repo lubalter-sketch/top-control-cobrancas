@@ -8,7 +8,7 @@ const cents = value => Number(value.replace(/[.,]/g,''));
 const isoDate = value => value.split('/').reverse().join('-');
 export const currency = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
 
-export async function extractPdf(pdfjs, bytes) {
+export async function extractPdf(pdfjs, bytes, options) {
   const pdf = await pdfjs.getDocument({data:new Uint8Array(bytes), isEvalSupported:false}).promise;
   try {
     const lines = [];
@@ -27,13 +27,13 @@ export async function extractPdf(pdfjs, bytes) {
         items.sort((a,b) => a.transform[4]-b.transform[4]).map(item => item.str.trim()).join(' ')
       ));
     }
-    return parseLines(lines);
+    return parseLines(lines,options);
   } finally {
     await pdf.destroy();
   }
 }
 
-export function parseLines(lines) {
+export function parseLines(lines,{includeOpen=false}={}) {
   const text = lines.join('\n');
   const date = text.match(/Emissão:\s*(\d{2}\/\d{2}\/\d{4})/)?.[1];
   const range = text.match(/Vencimento:\s*(\d{2}\/\d{2}\/\d{4})\s+at[eé]\s+(\d{2}\/\d{2}\/\d{4})/i);
@@ -55,6 +55,7 @@ export function parseLines(lines) {
       const continuation = lines[++index].replace(/^1\s+(?=\d)/,'');
       line += ' '+continuation;
     }
+    if (/^Cliente:\s*\d+\s*$/i.test(line)) continue;
     const group = line.match(groupPattern);
     if (/^1?\s*Cliente:/i.test(line) && !group) throw Error('Não foi possível identificar um cliente no PDF.');
     if (group) {
@@ -83,7 +84,7 @@ export function parseLines(lines) {
     const value = cents(amounts.at(-1));
     actual += value;
     blockTotal += value;
-    if (value > 0 && isoDate(title[4]) < isoDate(date)) {
+    if (value > 0 && (includeOpen || isoDate(title[4]) < isoDate(date))) {
       client.titles.push({month:title[1],bill:title[2],part:title[3],due:title[4],value});
     }
   }
@@ -151,4 +152,5 @@ export function reconcile(workbook, report) {
     return {...client,group,total,email,message};
   }).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
 }
+
 
