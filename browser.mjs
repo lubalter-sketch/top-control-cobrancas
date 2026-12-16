@@ -1,6 +1,6 @@
 import Excel from 'exceljs';
 import * as pdfjs from './vendor/pdf.min.mjs';
-import {extractPdf,reconcile,currency} from './vendor/core.mjs';
+import {extractPdf,reconcile,currency} from './core.mjs';
 
 import { configureWeekly } from './weekly.mjs';
 import { configureLosses } from './losses.mjs';
