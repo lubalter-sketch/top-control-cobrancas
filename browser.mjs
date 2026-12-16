@@ -7,6 +7,9 @@ import { configureLosses } from './losses.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
+const companyGroupCodes = new Set(['896','1057','897','892','980','902','900','983','893','930','901','1102']);
+const billingGroup = client => companyGroupCodes.has(String(client.id)) ? 'Grupos de empresas'
+  : client.group === 'Aba 01' ? 'Mensal' : client.group;
 let base;
 let result;
 let workbook;
@@ -48,7 +51,7 @@ async function restoreBase() {
 const losses=configureLosses(currency,bytes=>extractPdf(pdfjs,bytes,{includeOpen:true}),async()=>{
   weekly.refresh();
   if(!activeReport || !base) return;
-  await showReport(activeReport,base);
+  await showReport(activeReport,base,{resetFilters:false});
 });
 const weekly=configureWeekly(currency,losses.exclude);
 const ready=Promise.all([restoreBase(),weekly.restore()]);
@@ -104,7 +107,7 @@ $('import').onsubmit=async event => {
   }
 };
 
-async function showReport(report,baseBytes) {
+async function showReport(report,baseBytes,{resetFilters=true}={}) {
     const nextWorkbook=new Excel.Workbook();
     await nextWorkbook.xlsx.load(baseBytes.slice(0));
     const clients=reconcile(nextWorkbook,losses.exclude(report));
@@ -115,8 +118,10 @@ async function showReport(report,baseBytes) {
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
     $('edition').textContent='Relatório de '+report.date;
     $('results').hidden=false;
-    $('search').value='';
-    $('group').value='';
+    if(resetFilters) {
+      $('search').value='';
+      $('group').value='';
+    }
     renderList();
 }
 
@@ -124,26 +129,36 @@ const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(
 function renderList() {
   const search=normalize($('search').value);
   const group=$('group').value;
-  const clients=result.filter(c=>(!group || c.group===group) && normalize(c.name+' '+c.id).includes(search));
+  const viewingLosses=group==='Perdas';
+  const source=viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
+  const clients=source.filter(client=>(viewingLosses || !group || billingGroup(client)===group)
+    && normalize(client.name+' '+client.id).includes(search));
   const list=$('clients');
   list.replaceChildren();
   for(const client of clients) {
-    const item=document.createElement('button');
+    const item=document.createElement(viewingLosses ? 'div' : 'button');
     item.className='client';
-    item.type='button';
-    item.setAttribute('aria-pressed',String(client===selected));
+    if(!viewingLosses) {
+      item.type='button';
+      item.setAttribute('aria-pressed',String(client===selected));
+    }
     const label=document.createElement('strong');
     label.textContent=client.name;
     const detail=document.createElement('small');
-    detail.textContent=client.id+' · '+client.group;
+    const category=viewingLosses ? 'Perdas' : billingGroup(client);
+    const status=category==='Grupos de empresas' && client.group!=='Aba 01' ? ' · '+client.group : '';
+    detail.textContent=client.id+' · '+category+status;
     const value=document.createElement('span');
-    value.textContent=currency(client.total);
+    value.textContent=currency(viewingLosses ? client.amount : client.total);
     item.append(label,detail,value);
-    item.onclick=()=>{selected=client; renderList(); $('message').focus();};
+    if(!viewingLosses) item.onclick=()=>{selected=client; renderList(); $('message').focus();};
     list.append(item);
   }
   if(!clients.length) list.textContent='Nenhum cliente neste filtro.';
-  if(!clients.includes(selected)) selected=null;
+  if(viewingLosses || !clients.includes(selected)) selected=null;
+  $('placeholder').textContent=viewingLosses
+    ? 'Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da página.'
+    : 'Selecione um cliente para abrir a cobrança.';
   $('charge').hidden=!selected;
   $('placeholder').hidden=Boolean(selected);
   if(!selected) return;
@@ -176,5 +191,6 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+
 
 

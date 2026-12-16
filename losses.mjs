@@ -94,8 +94,13 @@ export function configureLosses(currency,readPdf,onChange) {
 
   render();
   return {
+    list(cnpj) {
+      return [...entries.values()].filter(item=>!cnpj || item.cnpj===cnpj)
+        .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    },
     exclude(report) {
       return {...report,clients:report.clients.filter(client=>!entries.has(clientKey(report.scope?.cnpj,client.id)))};
     }
   };
 }
+

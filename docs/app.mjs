@@ -24126,6 +24126,9 @@ function configureLosses(currency2, readPdf, onChange) {
   };
   render();
   return {
+    list(cnpj) {
+      return [...entries.values()].filter((item) => !cnpj || item.cnpj === cnpj).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    },
     exclude(report) {
       return { ...report, clients: report.clients.filter((client) => !entries.has(clientKey(report.scope?.cnpj, client.id))) };
     }
@@ -24135,6 +24138,8 @@ function configureLosses(currency2, readPdf, onChange) {
 // browser.mjs
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 var $ = (id) => document.getElementById(id);
+var companyGroupCodes = /* @__PURE__ */ new Set(["896", "1057", "897", "892", "980", "902", "900", "983", "893", "930", "901", "1102"]);
+var billingGroup = (client) => companyGroupCodes.has(String(client.id)) ? "Grupos de empresas" : client.group === "Aba 01" ? "Mensal" : client.group;
 var base;
 var result;
 var workbook;
@@ -24185,7 +24190,7 @@ async function restoreBase() {
 var losses = configureLosses(currency, (bytes) => extractPdf(pdfjs, bytes, { includeOpen: true }), async () => {
   weekly.refresh();
   if (!activeReport || !base) return;
-  await showReport(activeReport, base);
+  await showReport(activeReport, base, { resetFilters: false });
 });
 var weekly = configureWeekly(currency, losses.exclude);
 var ready = Promise.all([restoreBase(), weekly.restore()]);
@@ -24246,7 +24251,7 @@ $("import").onsubmit = async (event) => {
     $("clear").disabled = false;
   }
 };
-async function showReport(report, baseBytes) {
+async function showReport(report, baseBytes, { resetFilters = true } = {}) {
   const nextWorkbook = new import_exceljs.default.Workbook();
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
   const clients = reconcile(nextWorkbook, losses.exclude(report));
@@ -24256,30 +24261,38 @@ async function showReport(report, baseBytes) {
   $("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c) => sum + c.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c) => sum + c.total, 0));
   $("edition").textContent = "Relat\xF3rio de " + report.date;
   $("results").hidden = false;
-  $("search").value = "";
-  $("group").value = "";
+  if (resetFilters) {
+    $("search").value = "";
+    $("group").value = "";
+  }
   renderList();
 }
 var normalize2 = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 function renderList() {
   const search = normalize2($("search").value);
   const group = $("group").value;
-  const clients = result.filter((c) => (!group || c.group === group) && normalize2(c.name + " " + c.id).includes(search));
+  const viewingLosses = group === "Perdas";
+  const source = viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
+  const clients = source.filter((client) => (viewingLosses || !group || billingGroup(client) === group) && normalize2(client.name + " " + client.id).includes(search));
   const list = $("clients");
   list.replaceChildren();
   for (const client of clients) {
-    const item = document.createElement("button");
+    const item = document.createElement(viewingLosses ? "div" : "button");
     item.className = "client";
-    item.type = "button";
-    item.setAttribute("aria-pressed", String(client === selected));
+    if (!viewingLosses) {
+      item.type = "button";
+      item.setAttribute("aria-pressed", String(client === selected));
+    }
     const label = document.createElement("strong");
     label.textContent = client.name;
     const detail = document.createElement("small");
-    detail.textContent = client.id + " \xB7 " + client.group;
+    const category = viewingLosses ? "Perdas" : billingGroup(client);
+    const status = category === "Grupos de empresas" && client.group !== "Aba 01" ? " \xB7 " + client.group : "";
+    detail.textContent = client.id + " \xB7 " + category + status;
     const value = document.createElement("span");
-    value.textContent = currency(client.total);
+    value.textContent = currency(viewingLosses ? client.amount : client.total);
     item.append(label, detail, value);
-    item.onclick = () => {
+    if (!viewingLosses) item.onclick = () => {
       selected = client;
       renderList();
       $("message").focus();
@@ -24287,7 +24300,8 @@ function renderList() {
     list.append(item);
   }
   if (!clients.length) list.textContent = "Nenhum cliente neste filtro.";
-  if (!clients.includes(selected)) selected = null;
+  if (viewingLosses || !clients.includes(selected)) selected = null;
+  $("placeholder").textContent = viewingLosses ? "Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da p\xE1gina." : "Selecione um cliente para abrir a cobran\xE7a.";
   $("charge").hidden = !selected;
   $("placeholder").hidden = Boolean(selected);
   if (!selected) return;
