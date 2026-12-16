@@ -1,0 +1,161 @@
+import Excel from 'exceljs';
+import * as pdfjs from './vendor/pdf.min.mjs';
+import {extractPdf,reconcile,currency} from './vendor/core.mjs';
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
+const $ = id => document.getElementById(id);
+let base;
+let result;
+let workbook;
+let selected;
+let downloadUrl;
+
+function localBase(mode, bytes) {
+  return new Promise((resolve,reject) => {
+    const open = indexedDB.open('top-control-cobrancas',1);
+    open.onupgradeneeded = () => open.result.createObjectStore('arquivos');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('arquivos',mode);
+      const store = tx.objectStore('arquivos');
+      const request = mode==='readonly' ? store.get('base') :
+        bytes ? store.put(bytes,'base') : store.delete('base');
+      tx.oncomplete = () => {db.close(); resolve(request.result);};
+      tx.onerror = () => {db.close(); reject(tx.error);};
+      tx.onabort = () => {db.close(); reject(tx.error);};
+    };
+  });
+}
+
+function syncBase() {
+  $('base-note').textContent = base ? 'Base pronta. Escolha outro Excel só para substituir.' : 'Selecione na primeira importação.';
+  $('base').required = !base;
+  $('clear').hidden = !base;
+}
+function alertUser(text,error=false) {
+  $('status').textContent=text;
+  $('status').classList.toggle('error',error);
+}
+async function restoreBase() {
+  try {base=await localBase('readonly');} catch { /* A base pode ser carregada em cada sessão. */ }
+  syncBase();
+}
+const ready=restoreBase();
+
+$('clear').onclick=async () => {
+  try {
+    await localBase('readwrite');
+    base=null;
+    result=null;
+    workbook=null;
+    selected=null;
+    if(downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl=null;
+    $('clients').replaceChildren();
+    $('results').hidden=true;
+    $('report').value='';
+    $('base').value='';
+    syncBase();
+    alertUser('Base removida deste navegador.');
+  } catch {alertUser('Não foi possível apagar a base deste navegador.',true);}
+};
+
+$('import').onsubmit=async event => {
+  event.preventDefault();
+  await ready;
+  const newFile=$('base').files[0];
+  const reportFile=$('report').files[0];
+  if ((!newFile && !base) || !reportFile) return;
+  $('run').disabled=true;
+  $('clear').disabled=true;
+  alertUser('Conferindo os títulos do relatório…');
+  try {
+    const baseBytes=newFile ? await newFile.arrayBuffer() : base;
+    const nextWorkbook=new Excel.Workbook();
+    await nextWorkbook.xlsx.load(baseBytes.slice(0));
+    const report=await extractPdf(pdfjs,await reportFile.arrayBuffer());
+    const clients=reconcile(nextWorkbook,report);
+    workbook=nextWorkbook;
+    result=clients;
+    selected=null;
+    if(newFile) {
+      base=baseBytes;
+      try {await localBase('readwrite',base);} catch {
+        alertUser('A base ficará disponível apenas nesta aba do navegador.',true);
+      }
+      $('base').value='';
+      syncBase();
+    }
+    $('summary').textContent=clients.length+' clientes · '+clients.reduce((sum,c)=>sum+c.titles.length,0)
+      +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
+    $('edition').textContent='Relatório de '+report.date;
+    $('results').hidden=false;
+    $('search').value='';
+    $('group').value='';
+    renderList();
+    if (!$('status').classList.contains('error')) alertUser('Relatório atualizado.');
+  } catch(error) {
+    alertUser(error.message+(result ? ' O último resultado válido continua visível.' : ''),true);
+  } finally {
+    $('run').disabled=false;
+    $('clear').disabled=false;
+  }
+};
+
+const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+function renderList() {
+  const search=normalize($('search').value);
+  const group=$('group').value;
+  const clients=result.filter(c=>(!group || c.group===group) && normalize(c.name+' '+c.id).includes(search));
+  const list=$('clients');
+  list.replaceChildren();
+  for(const client of clients) {
+    const item=document.createElement('button');
+    item.className='client';
+    item.type='button';
+    item.setAttribute('aria-pressed',String(client===selected));
+    const label=document.createElement('strong');
+    label.textContent=client.name;
+    const detail=document.createElement('small');
+    detail.textContent=client.id+' · '+client.group;
+    const value=document.createElement('span');
+    value.textContent=currency(client.total);
+    item.append(label,detail,value);
+    item.onclick=()=>{selected=client; renderList(); $('message').focus();};
+    list.append(item);
+  }
+  if(!clients.length) list.textContent='Nenhum cliente neste filtro.';
+  if(!clients.includes(selected)) selected=null;
+  $('charge').hidden=!selected;
+  $('placeholder').hidden=Boolean(selected);
+  if(!selected) return;
+  $('client-name').textContent=selected.name;
+  $('contact').textContent=selected.email || 'E-mail não localizado na Aba 01.';
+  $('message').value=selected.message;
+  $('copied').textContent='';
+}
+$('search').oninput=renderList;
+$('group').onchange=renderList;
+$('copy').onclick=async () => {
+  try {await navigator.clipboard.writeText($('message').value); $('copied').textContent='Mensagem copiada.';}
+  catch {$('message').select(); $('copied').textContent='Texto selecionado. Pressione Ctrl+C para copiar.';}
+};
+$('email').onclick=()=>{
+  if(!selected) return;
+  location.href='mailto:'+selected.email+'?subject='+encodeURIComponent('Top Control | Títulos em aberto')
+    +'&body='+encodeURIComponent($('message').value);
+};
+$('download').onclick=async () => {
+  $('download').disabled=true;
+  try {
+    const bytes=await workbook.xlsx.writeBuffer();
+    if(downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const link=document.createElement('a');
+    link.href=downloadUrl;
+    link.download='Faturamento_com_inadimplencia.xlsx';
+    link.click();
+  } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
+  finally {$('download').disabled=false;}
+};
