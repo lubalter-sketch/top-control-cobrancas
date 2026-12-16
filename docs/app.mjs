@@ -44512,7 +44512,10 @@ function configureWeekly(currency2, filter = (report) => report) {
     refresh: render,
     async restore() {
       try {
-        show(await historyOperation(false));
+        const saved = await historyOperation(false);
+        const latest = [...saved].sort((a3, b2) => (b2.savedAt ?? 0) - (a3.savedAt ?? 0) || chronology(b2, a3))[0];
+        show(saved);
+        return latest;
       } catch {
       }
     },
@@ -58242,7 +58245,34 @@ var losses = configureLosses(currency, (bytes) => extractPdf(pdfjs, bytes, { inc
   await showReport(activeReport, base, { resetFilters: false });
 });
 var weekly = configureWeekly(currency, losses.exclude);
-var ready = Promise.all([restoreBase(), weekly.restore()]);
+var viewKey = "top-control-cobrancas-vista";
+function saveView() {
+  try {
+    localStorage.setItem(viewKey, JSON.stringify({ group: $2("group").value, query: $2("search").value, clientId: selected?.id ?? null }));
+  } catch {
+  }
+}
+function restoreView() {
+  try {
+    return JSON.parse(localStorage.getItem(viewKey)) ?? {};
+  } catch {
+    return {};
+  }
+}
+var ready = Promise.all([restoreBase(), weekly.restore()]).then(async ([, report]) => {
+  if (!base || !report) return;
+  const view = restoreView();
+  const group = $2("group");
+  if ([...group.options].some((option) => option.value === view.group)) group.value = view.group;
+  if (typeof view.query === "string") $2("search").value = view.query;
+  try {
+    activeReport = report;
+    await showReport(report, base, { resetFilters: false, clientId: view.clientId });
+  } catch (error) {
+    activeReport = null;
+    alertUser("N\xE3o foi poss\xEDvel reabrir o \xFAltimo relat\xF3rio. " + error.message, true);
+  }
+});
 $2("clear").onclick = async () => {
   try {
     await localBase("readwrite");
@@ -58257,6 +58287,10 @@ $2("clear").onclick = async () => {
     $2("results").hidden = true;
     $2("report").value = "";
     $2("base").value = "";
+    try {
+      localStorage.removeItem(viewKey);
+    } catch {
+    }
     syncBase();
     alertUser("Base removida deste navegador.");
   } catch {
@@ -58277,6 +58311,7 @@ $2("import").onsubmit = async (event) => {
     const report = await extractPdf(pdfjs, await reportFile.arrayBuffer());
     await showReport(report, baseBytes);
     activeReport = report;
+    saveView();
     if (newFile) {
       base = baseBytes;
       try {
@@ -58300,13 +58335,13 @@ $2("import").onsubmit = async (event) => {
     $2("clear").disabled = false;
   }
 };
-async function showReport(report, baseBytes, { resetFilters = true } = {}) {
+async function showReport(report, baseBytes, { resetFilters = true, clientId = null } = {}) {
   const nextWorkbook = new import_exceljs.default.Workbook();
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
   const clients = reconcile(nextWorkbook, losses.exclude(report));
   workbook = nextWorkbook;
   result = clients;
-  selected = null;
+  selected = clients.find((client) => client.id === clientId) ?? null;
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
   $2("edition").textContent = "Relat\xF3rio de " + report.date;
   $2("results").hidden = false;
@@ -58352,6 +58387,7 @@ function renderList() {
     if (!viewingLosses) item.onclick = () => {
       selected = client;
       renderList();
+      saveView();
       $2("message").focus();
     };
     list.append(item);
@@ -58367,8 +58403,12 @@ function renderList() {
   $2("message").value = selected.message;
   $2("copied").textContent = "";
 }
-$2("search").oninput = renderList;
-$2("group").onchange = renderList;
+function updateView() {
+  renderList();
+  saveView();
+}
+$2("search").oninput = updateView;
+$2("group").onchange = updateView;
 $2("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText($2("message").value);

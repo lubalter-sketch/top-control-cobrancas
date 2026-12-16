@@ -59,7 +59,30 @@ const losses=configureLosses(currency,bytes=>extractPdf(pdfjs,bytes,{includeOpen
   await showReport(activeReport,base,{resetFilters:false});
 });
 const weekly=configureWeekly(currency,losses.exclude);
-const ready=Promise.all([restoreBase(),weekly.restore()]);
+const viewKey='top-control-cobrancas-vista';
+function saveView() {
+  try {
+    localStorage.setItem(viewKey,JSON.stringify({group:$('group').value,query:$('search').value,clientId:selected?.id ?? null}));
+  } catch { /* A lista de cobrança continua disponível. */ }
+}
+function restoreView() {
+  try { return JSON.parse(localStorage.getItem(viewKey)) ?? {}; }
+  catch { return {}; }
+}
+const ready=Promise.all([restoreBase(),weekly.restore()]).then(async([,report])=>{
+  if(!base || !report) return;
+  const view=restoreView();
+  const group=$('group');
+  if([...group.options].some(option=>option.value===view.group)) group.value=view.group;
+  if(typeof view.query==='string') $('search').value=view.query;
+  try {
+    activeReport=report;
+    await showReport(report,base,{resetFilters:false,clientId:view.clientId});
+  } catch(error) {
+    activeReport=null;
+    alertUser('Não foi possível reabrir o último relatório. '+error.message,true);
+  }
+});
 
 $('clear').onclick=async () => {
   try {
@@ -75,6 +98,7 @@ $('clear').onclick=async () => {
     $('results').hidden=true;
     $('report').value='';
     $('base').value='';
+    try {localStorage.removeItem(viewKey);} catch { /* A base já foi removida. */ }
     syncBase();
     alertUser('Base removida deste navegador.');
   } catch {alertUser('Não foi possível apagar a base deste navegador.',true);}
@@ -94,6 +118,7 @@ $('import').onsubmit=async event => {
     const report=await extractPdf(pdfjs,await reportFile.arrayBuffer());
     await showReport(report,baseBytes);
     activeReport=report;
+    saveView();
     if(newFile) {
       base=baseBytes;
       try {await localBase('readwrite',base);} catch {
@@ -112,13 +137,13 @@ $('import').onsubmit=async event => {
   }
 };
 
-async function showReport(report,baseBytes,{resetFilters=true}={}) {
+async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={}) {
     const nextWorkbook=new Excel.Workbook();
     await nextWorkbook.xlsx.load(baseBytes.slice(0));
     const clients=reconcile(nextWorkbook,losses.exclude(report));
     workbook=nextWorkbook;
     result=clients;
-    selected=null;
+    selected=clients.find(client=>client.id===clientId) ?? null;
     $('summary').textContent=clients.length+' clientes · '+clients.reduce((sum,c)=>sum+c.titles.length,0)
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
     $('edition').textContent='Relatório de '+report.date;
@@ -163,7 +188,7 @@ function renderList() {
     const value=document.createElement('span');
     value.textContent=currency(viewingLosses ? client.amount : client.total);
     item.append(label,detail,value);
-    if(!viewingLosses) item.onclick=()=>{selected=client; renderList(); $('message').focus();};
+    if(!viewingLosses) item.onclick=()=>{selected=client; renderList(); saveView(); $('message').focus();};
     list.append(item);
   }
   if(!clients.length) list.textContent='Nenhum cliente neste filtro.';
@@ -179,8 +204,12 @@ function renderList() {
   $('message').value=selected.message;
   $('copied').textContent='';
 }
-$('search').oninput=renderList;
-$('group').onchange=renderList;
+function updateView() {
+  renderList();
+  saveView();
+}
+$('search').oninput=updateView;
+$('group').onchange=updateView;
 $('copy').onclick=async () => {
   try {await navigator.clipboard.writeText($('message').value); $('copied').textContent='Mensagem copiada.';}
   catch {$('message').select(); $('copied').textContent='Texto selecionado. Pressione Ctrl+C para copiar.';}
@@ -214,6 +243,7 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+
 
 
 

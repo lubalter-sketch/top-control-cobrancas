@@ -142,9 +142,17 @@ export function configureWeekly(currency,filter = report => report) {
   el('after').onchange=render;
   return {
     refresh: render,
-    async restore() { try {show(await historyOperation(false));} catch { /* O importador continua disponível. */ } },
+    async restore() {
+      try {
+        const saved=await historyOperation(false);
+        const latest=[...saved].sort((a,b)=>(b.savedAt ?? 0)-(a.savedAt ?? 0) || chronology(b,a))[0];
+        show(saved);
+        return latest;
+      } catch { /* O importador continua disponível. */ }
+    },
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 
 
