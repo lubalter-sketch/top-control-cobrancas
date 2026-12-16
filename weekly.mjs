@@ -1,8 +1,12 @@
 const iso = date => date.split('/').reverse().join('-');
+const cutoff = report => report.scope?.end ?? report.date;
+const chronology = (a,b) => iso(cutoff(a)).localeCompare(iso(cutoff(b))) || iso(a.date).localeCompare(iso(b.date));
+const series = report => JSON.stringify([report.scope?.cnpj,report.scope?.start]);
+const reportKey = report => JSON.stringify([series(report),report.date,cutoff(report)]);
 const emptyTotals = () => ({before:0, received:0, pending:0, added:0, increase:0, after:0});
 
 export function compareReports(before, after) {
-  if (iso(before.date) >= iso(after.date)) throw Error('Selecione duas datas diferentes em ordem cronológica.');
+  if (chronology(before,after) >= 0) throw Error('Selecione dois relatórios diferentes em ordem de data de corte.');
   if (!before.scope || !after.scope || before.scope.cnpj !== after.scope.cnpj
       || before.scope.start !== after.scope.start || iso(before.scope.end) > iso(after.scope.end)) {
     throw Error('Compare relatórios da mesma empresa, com a mesma data inicial de vencimento e data final igual ou posterior.');
@@ -49,7 +53,7 @@ function historyOperation(write, report) {
       const db=open.result;
       const tx=db.transaction('relatorios',write ? 'readwrite' : 'readonly');
       const store=tx.objectStore('relatorios');
-      if(write) store.put(report,JSON.stringify([report.date,report.scope?.cnpj,report.scope?.start]));
+      if(write) store.put({...report,savedAt:Date.now()},reportKey(report));
       const all=store.getAll();
       tx.oncomplete=()=>{db.close();resolve(all.result);};
       tx.onabort=()=>{db.close();reject(tx.error);};
@@ -113,18 +117,22 @@ export function configureWeekly(currency) {
   }
 
   function show(saved) {
-    reports=saved.sort((a,b)=>iso(a.date).localeCompare(iso(b.date)));
+    const unique=new Map();
+    for(const report of saved.sort((a,b)=>(a.savedAt ?? 0)-(b.savedAt ?? 0))) {
+      unique.set(reportKey(report),report);
+    }
+    reports=[...unique.values()].sort(chronology);
     if(!reports.length) return;
     el('').hidden=false;
     for(const id of ['before','after']) {
       const select=el(id);
       select.replaceChildren(new Option('Selecione',''));
-      reports.forEach((report,i)=>select.add(new Option(report.date+(report.scope ? ' · desde '+report.scope.start : ''),String(i))));
+      reports.forEach((report,i)=>select.add(new Option(report.scope ? 'Até '+cutoff(report)+' · emissão '+report.date : report.date,String(i))));
       select.disabled=reports.length<2;
     }
     const latest=reports.at(-1);
     el('after').value=String(reports.length-1);
-    const previous=reports.findLastIndex(report=>iso(report.date)<iso(latest.date) && report.scope?.cnpj===latest.scope?.cnpj && report.scope?.start===latest.scope?.start);
+    const previous=reports.findLastIndex(report=>chronology(report,latest)<0 && series(report)===series(latest));
     el('before').value=previous<0 ? '' : String(previous);
     render();
     if(previous<0 && reports.length>1) el('note').textContent='Selecione dois relatórios da mesma empresa e com a mesma data inicial de vencimento.';
@@ -137,3 +145,4 @@ export function configureWeekly(currency) {
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
