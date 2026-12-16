@@ -8,6 +8,7 @@ import { configureLosses } from './losses.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
 const companyGroups = new Map([
+  ...["1016","1017","1020","1022","1021","1018","1019","1111","1110","1112","1113"].map(id=>[id,'Minister']),
   ...['896','1057','897','892','980','902','900','983','893','930','901','1102'].map(id=>[id,'Raiomondi']),
   ...['580','583','949','805','951'].map(id=>[id,'Luther']),
 ]);
@@ -197,6 +198,7 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+
 
 
 
