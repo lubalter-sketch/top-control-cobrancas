@@ -6,12 +6,15 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Cobranças | Top Control</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=top-control">
 </head>
 <body><main>
-<header><span>TOP CONTROL</span><h1>Cobranças</h1></header>
-<section class="card">
-<h2>Importar relatório</h2>
+<header class="masthead">
+<div class="brand"><img src="./top-control.webp" alt="Top Control · Contabilidade &amp; Consultoria" width="1920" height="1080"></div>
+<h1>Cobranças</h1>
+</header>
+<section class="card import-card" aria-labelledby="import-title">
+<h2 id="import-title">Importar relatório</h2>
 <form id="import">
 <label>Faturamento (.xlsx)<input id="base" type="file" accept=".xlsx"><small id="base-note">Selecione na primeira importação.</small></label>
 <label>Contas a receber (.pdf)<input id="report" type="file" accept=".pdf" required></label>
