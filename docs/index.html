@@ -35,6 +35,7 @@
 </section>
 <section id="results" hidden>
 <div class="card result"><div><h2 id="edition"></h2><p id="summary"></p></div><div class="actions"><button id="download-pdf">Baixar relatório em PDF</button><button id="download" class="plain">Baixar Aba 01 sinalizada</button></div></div>
+<p id="correction-status" class="status" role="status"></p>
 <div class="layout">
 <section class="card">
 <div class="filters">
@@ -48,6 +49,7 @@
 <p id="placeholder">Selecione um cliente para abrir a cobrança.</p>
 <div id="charge" hidden>
 <h2 id="client-name"></h2><p id="contact"></p>
+<details><summary>Corrigir títulos</summary><div id="correction-titles"></div></details>
 <label>Mensagem de cobrança<textarea id="message" rows="17"></textarea></label>
 <div class="actions"><button id="copy">Copiar para WhatsApp</button><button id="email" class="plain">Abrir rascunho de e-mail</button></div>
 <p id="copied" role="status"></p>
@@ -65,8 +67,10 @@
 <p id="losses-status" class="status" role="status"></p>
 <div id="losses-list" class="weekly-scroll"></div>
 </details>
+<details class="card" id="corrections" hidden><summary><strong>Títulos excluídos por erro</strong></summary><div id="correction-history"></div></details>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=retomar-relatorio"></script></body></html>
+</main><script type="module" src="./app.mjs?v=exclusao-titulo"></script></body></html>
+
 
 
 

@@ -3,6 +3,7 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import {extractPdf,reconcile,currency} from './core.mjs';
 
 import { configureWeekly } from './weekly.mjs';
+import { configureCorrections } from './corrections.mjs';
 import { configureLosses } from './losses.mjs';
 import { createReportPdf } from './report-pdf.mjs';
 
@@ -58,7 +59,12 @@ const losses=configureLosses(currency,bytes=>extractPdf(pdfjs,bytes,{includeOpen
   if(!activeReport || !base) return;
   await showReport(activeReport,base,{resetFilters:false});
 });
-const weekly=configureWeekly(currency,losses.exclude);
+const corrections=configureCorrections(currency,async()=>{
+  weekly.refresh();
+  if(activeReport && base) await showReport(activeReport,base,{resetFilters:false,clientId:selected?.id});
+});
+const filterReport=report=>corrections.exclude(losses.exclude(report));
+const weekly=configureWeekly(currency,filterReport);
 const viewKey='top-control-cobrancas-vista';
 function saveView() {
   try {
@@ -140,9 +146,10 @@ $('import').onsubmit=async event => {
 async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={}) {
     const nextWorkbook=new Excel.Workbook();
     await nextWorkbook.xlsx.load(baseBytes.slice(0));
-    const clients=reconcile(nextWorkbook,losses.exclude(report));
+    const clients=reconcile(nextWorkbook,filterReport(report));
     workbook=nextWorkbook;
     result=clients;
+    activeReport=report;
     selected=clients.find(client=>client.id===clientId) ?? null;
     $('summary').textContent=clients.length+' clientes · '+clients.reduce((sum,c)=>sum+c.titles.length,0)
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
@@ -197,6 +204,7 @@ function renderList() {
     ? 'Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da página.'
     : 'Selecione um cliente para abrir a cobrança.';
   $('charge').hidden=!selected;
+  corrections.renderClient(activeReport,selected);
   $('placeholder').hidden=Boolean(selected);
   if(!selected) return;
   $('client-name').textContent=selected.name;
@@ -243,6 +251,7 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+
 
 
 

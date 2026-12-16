@@ -44525,8 +44525,100 @@ function configureWeekly(currency2, filter = (report) => report) {
   };
 }
 
+// corrections.mjs
+var storageKey = "top-control-titulos-com-erro-v1";
+var identity = (report, id, title) => JSON.stringify([
+  report.scope?.cnpj ?? "",
+  String(id),
+  title.bill ?? "",
+  title.part,
+  title.month,
+  title.due
+]);
+function excludedReport(report, excluded) {
+  const clients = report.clients.map((client) => ({
+    ...client,
+    titles: client.titles.filter((title) => !excluded.has(identity(report, client.id, title)))
+  })).filter((client) => client.titles.length);
+  return { ...report, clients };
+}
+function configureCorrections(currency2, onChange) {
+  const history = document.getElementById("correction-history");
+  const container = document.getElementById("corrections");
+  const status = document.getElementById("correction-status");
+  const titles = document.getElementById("correction-titles");
+  let excluded = /* @__PURE__ */ new Map();
+  try {
+    excluded = new Map(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
+  } catch {
+  }
+  function row(parent, text2, label, action) {
+    const line = document.createElement("p");
+    const name = document.createElement("span");
+    name.textContent = text2 + " ";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "plain";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    line.append(name, button);
+    parent.append(line);
+  }
+  function renderHistory() {
+    container.hidden = !excluded.size;
+    history.replaceChildren();
+    for (const [key2, entry] of excluded) {
+      row(history, entry.name + " \xB7 " + entry.description, "Restaurar", async () => {
+        const next = new Map(excluded);
+        next.delete(key2);
+        await save(next, "T\xEDtulo restaurado.");
+      });
+    }
+  }
+  async function save(next, message) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...next]));
+    } catch {
+      status.textContent = "O navegador n\xE3o conseguiu salvar a altera\xE7\xE3o.";
+      return;
+    }
+    excluded = next;
+    renderHistory();
+    try {
+      await onChange();
+      status.textContent = message;
+    } catch {
+      status.textContent = message + " Atualize a p\xE1gina para recalcular os saldos.";
+    }
+  }
+  renderHistory();
+  return {
+    exclude: (report) => excludedReport(report, excluded),
+    renderClient(report, client) {
+      titles.replaceChildren();
+      if (!report || !client) return;
+      const groups = /* @__PURE__ */ new Map();
+      for (const title of client.titles) {
+        const key2 = identity(report, client.id, title);
+        const existing = groups.get(key2);
+        if (existing) existing.value += title.value;
+        else groups.set(key2, { ...title });
+      }
+      for (const [key2, title] of groups) {
+        const reference = title.bill ? "Boleto " + title.bill : "Compet\xEAncia " + title.month;
+        const description = reference + " \xB7 " + title.due + " \xB7 " + currency2(title.value);
+        row(titles, description, "Excluir por erro", async () => {
+          const next = new Map(excluded);
+          next.set(key2, { name: client.name, description });
+          await save(next, "T\xEDtulo exclu\xEDdo da cobran\xE7a e do comparativo.");
+        });
+      }
+    }
+  };
+}
+
 // losses.mjs
-var storageKey = "top-control-perdas-v1";
+var storageKey2 = "top-control-perdas-v1";
 var clientKey = (cnpj, id) => cnpj + ":" + id;
 function lossEntries(report) {
   const cnpj = report.scope?.cnpj;
@@ -44547,7 +44639,7 @@ function configureLosses(currency2, readPdf, onChange) {
   const el = (id) => document.getElementById("losses-" + id);
   let entries2 = /* @__PURE__ */ new Map();
   try {
-    entries2 = new Map(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
+    entries2 = new Map(JSON.parse(localStorage.getItem(storageKey2) ?? "[]"));
   } catch {
   }
   function render() {
@@ -44585,7 +44677,7 @@ function configureLosses(currency2, readPdf, onChange) {
   async function save(next, message) {
     const status = el("status");
     try {
-      localStorage.setItem(storageKey, JSON.stringify([...next]));
+      localStorage.setItem(storageKey2, JSON.stringify([...next]));
       entries2 = next;
       render();
       status.textContent = message;
@@ -58244,7 +58336,12 @@ var losses = configureLosses(currency, (bytes) => extractPdf(pdfjs, bytes, { inc
   if (!activeReport || !base) return;
   await showReport(activeReport, base, { resetFilters: false });
 });
-var weekly = configureWeekly(currency, losses.exclude);
+var corrections = configureCorrections(currency, async () => {
+  weekly.refresh();
+  if (activeReport && base) await showReport(activeReport, base, { resetFilters: false, clientId: selected?.id });
+});
+var filterReport = (report) => corrections.exclude(losses.exclude(report));
+var weekly = configureWeekly(currency, filterReport);
 var viewKey = "top-control-cobrancas-vista";
 function saveView() {
   try {
@@ -58338,9 +58435,10 @@ $2("import").onsubmit = async (event) => {
 async function showReport(report, baseBytes, { resetFilters = true, clientId = null } = {}) {
   const nextWorkbook = new import_exceljs.default.Workbook();
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
-  const clients = reconcile(nextWorkbook, losses.exclude(report));
+  const clients = reconcile(nextWorkbook, filterReport(report));
   workbook = nextWorkbook;
   result = clients;
+  activeReport = report;
   selected = clients.find((client) => client.id === clientId) ?? null;
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
   $2("edition").textContent = "Relat\xF3rio de " + report.date;
@@ -58396,6 +58494,7 @@ function renderList() {
   if (viewingLosses || !clients.includes(selected)) selected = null;
   $2("placeholder").textContent = viewingLosses ? "Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da p\xE1gina." : "Selecione um cliente para abrir a cobran\xE7a.";
   $2("charge").hidden = !selected;
+  corrections.renderClient(activeReport, selected);
   $2("placeholder").hidden = Boolean(selected);
   if (!selected) return;
   $2("client-name").textContent = selected.name;
