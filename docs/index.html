@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<title>Cobranças | Top Control</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body><main>
+<header><span>TOP CONTROL</span><h1>Cobranças</h1></header>
+<section class="card">
+<h2>Importar relatório</h2>
+<form id="import">
+<label>Faturamento (.xlsx)<input id="base" type="file" accept=".xlsx"><small id="base-note">Selecione na primeira importação.</small></label>
+<label>Contas a receber (.pdf)<input id="report" type="file" accept=".pdf" required></label>
+<button id="run">Atualizar cobranças</button>
+</form>
+<p class="status" id="status" role="status"></p>
+<button type="button" class="plain" id="clear" hidden>Remover base deste navegador</button>
+</section>
+<section id="results" hidden>
+<div class="card result"><div><h2 id="edition"></h2><p id="summary"></p></div><button id="download">Baixar Aba 01 sinalizada</button></div>
+<div class="layout">
+<section class="card">
+<div class="filters">
+<label>Buscar cliente ou código<input id="search" type="search"></label>
+<label>Grupo<select id="group"><option value="">Todos</option><option>Aba 01</option><option>Pendências antigas</option><option>Revisar código duplicado</option></select></label>
+</div>
+<div id="clients" class="clients"></div>
+</section>
+<section class="card">
+<p id="placeholder">Selecione um cliente para abrir a cobrança.</p>
+<div id="charge" hidden>
+<h2 id="client-name"></h2><p id="contact"></p>
+<label>Mensagem de cobrança<textarea id="message" rows="17"></textarea></label>
+<div class="actions"><button id="copy">Copiar para WhatsApp</button><button id="email" class="plain">Abrir rascunho de e-mail</button></div>
+<p id="copied" role="status"></p>
+</div>
+</section>
+</div>
+</section>
+<noscript>Ative o JavaScript para importar os arquivos.</noscript>
+</main><script type="module" src="./app.mjs"></script></body></html>
