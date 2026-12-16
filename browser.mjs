@@ -7,9 +7,12 @@ import { configureLosses } from './losses.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
-const companyGroupCodes = new Set(['896','1057','897','892','980','902','900','983','893','930','901','1102']);
-const billingGroup = client => companyGroupCodes.has(String(client.id)) ? 'Grupos de empresas'
-  : client.group === 'Aba 01' ? 'Mensal' : client.group;
+const companyGroups = new Map([
+  ...['896','1057','897','892','980','902','900','983','893','930','901','1102'].map(id=>[id,'Raiomondi']),
+  ...['580','583','949','805','951'].map(id=>[id,'Luther']),
+]);
+const billingGroup = client => companyGroups.get(String(client.id))
+  ?? (client.group === 'Aba 01' ? 'Mensal' : client.group);
 let base;
 let result;
 let workbook;
@@ -131,8 +134,11 @@ function renderList() {
   const group=$('group').value;
   const viewingLosses=group==='Perdas';
   const source=viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
-  const clients=source.filter(client=>(viewingLosses || !group || billingGroup(client)===group)
-    && normalize(client.name+' '+client.id).includes(search));
+  const groupClients=source.filter(client=>viewingLosses || !group || billingGroup(client)===group);
+  const clients=groupClients.filter(client=>normalize(client.name+' '+client.id).includes(search));
+  const total=groupClients.reduce((sum,client)=>sum+(viewingLosses ? client.amount : client.total),0);
+  $('group-total').hidden=!group;
+  $('group-total').textContent=group ? 'Total de '+group+': '+currency(total) : '';
   const list=$('clients');
   list.replaceChildren();
   for(const client of clients) {
@@ -146,7 +152,7 @@ function renderList() {
     label.textContent=client.name;
     const detail=document.createElement('small');
     const category=viewingLosses ? 'Perdas' : billingGroup(client);
-    const status=category==='Grupos de empresas' && client.group!=='Aba 01' ? ' · '+client.group : '';
+    const status=!viewingLosses && companyGroups.has(String(client.id)) && client.group!=='Aba 01' ? ' · '+client.group : '';
     detail.textContent=client.id+' · '+category+status;
     const value=document.createElement('span');
     value.textContent=currency(viewingLosses ? client.amount : client.total);
@@ -191,6 +197,7 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+
 
 
 
