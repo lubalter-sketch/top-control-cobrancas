@@ -49,7 +49,7 @@
 <p id="placeholder">Selecione um cliente para abrir a cobrança.</p>
 <div id="charge" hidden>
 <h2 id="client-name"></h2><p id="contact"></p>
-<details><summary>Corrigir títulos</summary><div id="correction-titles"></div></details>
+<section aria-labelledby="correction-title"><h3 id="correction-title">Títulos em aberto</h3><div id="correction-titles"></div></section>
 <label>Mensagem de cobrança<textarea id="message" rows="17"></textarea></label>
 <div class="actions"><button id="copy">Copiar para WhatsApp</button><button id="email" class="plain">Abrir rascunho de e-mail</button></div>
 <p id="copied" role="status"></p>
@@ -69,7 +69,8 @@
 </details>
 <details class="card" id="corrections" hidden><summary><strong>Títulos excluídos por erro</strong></summary><div id="correction-history"></div></details>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=exclusao-titulo"></script></body></html>
+</main><script type="module" src="./app.mjs?v=titulos-visiveis"></script></body></html>
+
 
 
 
