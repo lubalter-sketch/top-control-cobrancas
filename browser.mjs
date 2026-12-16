@@ -4,6 +4,7 @@ import {extractPdf,reconcile,currency} from './core.mjs';
 
 import { configureWeekly } from './weekly.mjs';
 import { configureLosses } from './losses.mjs';
+import { createReportPdf } from './report-pdf.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -130,12 +131,16 @@ async function showReport(report,baseBytes,{resetFilters=true}={}) {
 }
 
 const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
-function renderList() {
-  const search=normalize($('search').value);
+function selectedGroup() {
   const group=$('group').value;
   const viewingLosses=group==='Perdas';
   const source=viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
-  const groupClients=source.filter(client=>viewingLosses || !group || billingGroup(client)===group);
+  const clients=source.filter(client=>viewingLosses || !group || billingGroup(client)===group);
+  return {group,viewingLosses,clients};
+}
+function renderList() {
+  const search=normalize($('search').value);
+  const {group,viewingLosses,clients:groupClients}=selectedGroup();
   const clients=groupClients.filter(client=>normalize(client.name+' '+client.id).includes(search));
   const total=groupClients.reduce((sum,client)=>sum+(viewingLosses ? client.amount : client.total),0);
   $('group-total').hidden=!group;
@@ -184,6 +189,17 @@ $('email').onclick=()=>{
   if(!selected) return;
   location.href='mailto:'+selected.email+'?subject='+encodeURIComponent('Top Control | Títulos em aberto')
     +'&body='+encodeURIComponent($('message').value);
+};
+$('download-pdf').onclick=()=>{
+  if(!activeReport) return;
+  try {
+    const {group,viewingLosses,clients}=selectedGroup();
+    const pdf=createReportPdf({date:activeReport.date,group:group || 'Todos',clients,isLoss:viewingLosses,currency});
+    const fileGroup=(group || 'todos').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+    pdf.save('Top_Control_'+fileGroup+'_'+activeReport.date.replaceAll('/','-')+'.pdf');
+  } catch(error) {
+    alertUser('Não foi possível gerar o PDF. '+error.message,true);
+  }
 };
 $('download').onclick=async () => {
   $('download').disabled=true;
