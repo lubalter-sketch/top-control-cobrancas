@@ -2,6 +2,8 @@ import Excel from 'exceljs';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import {extractPdf,reconcile,currency} from './vendor/core.mjs';
 
+import { configureWeekly } from './weekly.mjs';
+
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
 let base;
@@ -41,7 +43,8 @@ async function restoreBase() {
   try {base=await localBase('readonly');} catch { /* A base pode ser carregada em cada sessão. */ }
   syncBase();
 }
-const ready=restoreBase();
+const weekly=configureWeekly(currency);
+const ready=Promise.all([restoreBase(),weekly.restore()]);
 
 $('clear').onclick=async () => {
   try {
@@ -94,6 +97,7 @@ $('import').onsubmit=async event => {
     $('search').value='';
     $('group').value='';
     renderList();
+    try { await weekly.record(report); } catch { alertUser('Relatório aberto. O histórico semanal não pôde ser salvo neste navegador.',true); }
     if (!$('status').classList.contains('error')) alertUser('Relatório atualizado.');
   } catch(error) {
     alertUser(error.message+(result ? ' O último resultado válido continua visível.' : ''),true);
@@ -159,3 +163,4 @@ $('download').onclick=async () => {
   } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
   finally {$('download').disabled=false;}
 };
+

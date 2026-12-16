@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Cobranças | Top Control</title>
-<link rel="stylesheet" href="./style.css?v=top-control">
+<link rel="stylesheet" href="./style.css?v=comparativo">
 </head>
 <body><main>
 <header class="masthead">
@@ -22,6 +22,13 @@
 </form>
 <p class="status" id="status" role="status"></p>
 <button type="button" class="plain" id="clear" hidden>Remover base deste navegador</button>
+</section>
+<section id="weekly" class="card" aria-labelledby="weekly-title" hidden>
+<h2 id="weekly-title">Comparativo semanal</h2>
+<div class="weekly-period"><label>Relatório anterior<select id="weekly-before"></select></label><label>Relatório mais recente<select id="weekly-after"></select></label></div>
+<p id="weekly-note" role="status"></p>
+<div id="weekly-totals" class="weekly-totals"></div>
+<details id="weekly-details" hidden><summary>Ver diferenças por cliente</summary><div class="weekly-scroll"><table><thead><tr><th>Cliente</th><th>Saldo anterior</th><th>Recebido por comparação</th><th>Ainda pendente</th><th>Novos atrasos</th><th>Acréscimos</th></tr></thead><tbody id="weekly-clients"></tbody></table></div></details>
 </section>
 <section id="results" hidden>
 <div class="card result"><div><h2 id="edition"></h2><p id="summary"></p></div><button id="download">Baixar Aba 01 sinalizada</button></div>
@@ -45,4 +52,5 @@
 </div>
 </section>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs"></script></body></html>
+</main><script type="module" src="./app.mjs?v=comparativo"></script></body></html>
+

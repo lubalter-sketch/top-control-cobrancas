@@ -36,6 +36,8 @@ export async function extractPdf(pdfjs, bytes) {
 export function parseLines(lines) {
   const text = lines.join('\n');
   const date = text.match(/Emissão:\s*(\d{2}\/\d{2}\/\d{4})/)?.[1];
+  const range = text.match(/Vencimento:\s*(\d{2}\/\d{2}\/\d{4})\s+at[eé]\s+(\d{2}\/\d{2}\/\d{4})/i);
+  const cnpj = text.match(/C\.?\s*N\.?\s*P\.?\s*J\.?:\s*([\d./-]+)/i)?.[1]?.replace(/\D/g,'');
   const totalIndex = lines.findLastIndex(line => /Total geral:/i.test(line));
   if (!date || totalIndex < 0 || !text.includes('RELAÇÃO DE CONTAS A RECEBER')) {
     throw Error('Selecione a Relação de Contas a Receber da Top Control em PDF com texto selecionável.');
@@ -85,8 +87,8 @@ export function parseLines(lines) {
       client.titles.push({month:title[1],bill:title[2],part:title[3],due:title[4],value});
     }
   }
-  if (client || !expected || !seen.size || actual !== cents(expected)) throw Error('Os registros lidos não batem com o total em aberto do PDF.');
-  return {date,clients:[...clients.values()].filter(client => client.titles.length)};
+  if (client || !expected || (!seen.size && actual !== 0) || actual !== cents(expected)) throw Error('Os registros lidos não batem com o total em aberto do PDF.');
+  return {date,scope:range && cnpj ? {cnpj,start:range[1],end:range[2]} : null,clients:[...clients.values()].filter(client => client.titles.length)};
 }
 
 const fields = ['Status da cobrança','Títulos em aberto','Saldo em aberto','Relatório de cobrança'];
@@ -149,3 +151,4 @@ export function reconcile(workbook, report) {
     return {...client,group,total,email,message};
   }).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
 }
+

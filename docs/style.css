@@ -68,3 +68,16 @@ small, #contact, #placeholder { color: var(--muted); }
   .brand { width: min(185px, 100%); }
   form { grid-template-columns: 1fr; }
 }
+
+.weekly-period { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .85rem; }
+.weekly-period label { min-width: min(13rem, 100%); }
+.weekly-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: .65rem; }
+.weekly-metric { padding: .7rem; background: var(--gold-light); border-radius: .45rem; }
+.weekly-metric strong { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+#weekly-details { margin-top: .9rem; }
+#weekly-details summary { cursor: pointer; font-weight: 650; }
+.weekly-scroll { overflow: auto; margin-top: .6rem; }
+.weekly-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.weekly-scroll th, .weekly-scroll td { padding: .55rem; border-bottom: 1px solid var(--line); text-align: right; }
+.weekly-scroll th:first-child, .weekly-scroll td:first-child { text-align: left; min-width: 12rem; }
+
