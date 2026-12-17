@@ -18,6 +18,7 @@ const billingGroup = client => companyGroups.get(String(client.id))
   ?? (client.group === 'Aba 01' ? 'Mensal' : client.group);
 let base;
 let result;
+let billingBaseIds=new Set();
 let activeReport;
 let selected;
 
@@ -141,7 +142,9 @@ $('import').onsubmit=async event => {
 async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={}) {
     const nextWorkbook=new Excel.Workbook();
     await nextWorkbook.xlsx.load(baseBytes.slice(0));
-    const clients=reconcile(nextWorkbook,filterReport(report));
+    const baseIds=new Set();
+    const clients=reconcile(nextWorkbook,filterReport(report),baseIds);
+    billingBaseIds=baseIds;
     result=clients;
     activeReport=report;
     selected=clients.find(client=>client.id===clientId) ?? null;
@@ -225,11 +228,20 @@ $('download-pdf').onclick=()=>{
   if(!activeReport) return;
   try {
     const {group,viewingLosses,clients}=selectedGroup();
-    const pdf=createReportPdf({date:activeReport.date,group:group || 'Todos',clients,isLoss:viewingLosses,currency});
+    const belongs=id=>!group || billingGroup({id,group:billingBaseIds.has(id) ? 'Aba 01' : ''})===group;
+    const lossIds=new Set(losses.list(activeReport.scope?.cnpj).map(client=>client.id));
+    const activeIds=new Set([...billingBaseIds].filter(id=>belongs(id)&&!lossIds.has(id)));
+    const metrics=viewingLosses ? null : {
+      base:activeIds.size,
+      delinquent:clients.filter(client=>activeIds.has(client.id)).length,
+      periods:weekly.reportHistory(activeReport,report=>({...report,clients:report.clients.filter(client=>belongs(client.id))})),
+    };
+    const pdf=createReportPdf({date:activeReport.date,group:group || 'Todos',clients,isLoss:viewingLosses,currency,metrics});
     const fileGroup=(group || 'todos').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
     pdf.save('Top_Control_'+fileGroup+'_'+activeReport.date.replaceAll('/','-')+'.pdf');
   } catch(error) {
     alertUser('Não foi possível gerar o PDF. '+error.message,true);
   }
 };
+
 

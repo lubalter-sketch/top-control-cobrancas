@@ -93,7 +93,7 @@ export function parseLines(lines,{includeOpen=false}={}) {
 }
 
 const fields = ['Status da cobrança','Títulos em aberto','Saldo em aberto','Relatório de cobrança'];
-export function reconcile(workbook, report) {
+export function reconcile(workbook, report, baseIds) {
   const sheet = workbook.worksheets[0];
   if (!sheet) throw Error('A planilha não tem abas.');
   let header, columns;
@@ -110,6 +110,7 @@ export function reconcile(workbook, report) {
     if (index <= header) return;
     const id = code(row.getCell(columns.get('codcliente')).text);
     if (!id || !row.getCell(columns.get('cliente')).text) return;
+    baseIds?.add(id);
     if (!rows.has(id)) rows.set(id,[]);
     rows.get(id).push(row);
   });
@@ -152,6 +153,7 @@ export function reconcile(workbook, report) {
     return {...client,group,total,email,message};
   }).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
 }
+
 
 
 

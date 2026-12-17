@@ -44297,7 +44297,7 @@ function parseLines(lines, { includeOpen = false } = {}) {
   return { date, scope: range && cnpj ? { cnpj, start: range[1], end: range[2] } : null, clients: [...clients.values()].filter((client2) => client2.titles.length) };
 }
 var fields = ["Status da cobran\xE7a", "T\xEDtulos em aberto", "Saldo em aberto", "Relat\xF3rio de cobran\xE7a"];
-function reconcile(workbook, report) {
+function reconcile(workbook, report, baseIds) {
   const sheet = workbook.worksheets[0];
   if (!sheet) throw Error("A planilha n\xE3o tem abas.");
   let header, columns;
@@ -44320,6 +44320,7 @@ function reconcile(workbook, report) {
     if (index2 <= header) return;
     const id = code(row.getCell(columns.get("codcliente")).text);
     if (!id || !row.getCell(columns.get("cliente")).text) return;
+    baseIds?.add(id);
     if (!rows.has(id)) rows.set(id, []);
     rows.get(id).push(row);
   });
@@ -44443,7 +44444,7 @@ function receivedHistory(reports, filter) {
     if (!earlier) continue;
     try {
       const { totals } = compareReports(filter(earlier.report), filter(report));
-      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after });
+      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before });
     } catch {
     }
   }
@@ -44549,6 +44550,16 @@ function configureWeekly(currency2, filter = (report) => report) {
   el("before").onchange = render;
   el("after").onchange = render;
   return {
+    reportHistory(active, groupFilter) {
+      const available = reports.filter((report) => series(report) === series(active) && chronology(report, active) <= 0);
+      return receivedHistory(available, (report) => groupFilter(filter(report))).map((period) => ({
+        ...period,
+        from: cutoff(available[period.before]),
+        to: cutoff(available[period.after]),
+        emissionFrom: available[period.before].date,
+        emissionTo: available[period.after].date
+      }));
+    },
     refresh() {
       render();
       renderHistory();
@@ -58255,7 +58266,7 @@ E.API.PDFObject = (function() {
 })();
 
 // report-pdf.mjs
-function createReportPdf({ date, group, clients, isLoss, currency: currency2 }) {
+function createReportPdf({ date, group, clients, isLoss, currency: currency2, metrics }) {
   const doc = new E({ unit: "mm", format: "a4" });
   const title = isLoss ? "Relat\xF3rio de perdas" : "Relat\xF3rio de cobran\xE7as";
   const titles = clients.reduce((count, c4) => count + (isLoss ? c4.count : c4.titles.length), 0);
@@ -58307,6 +58318,53 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2 }) 
     doc.text(currency2(isLoss ? client.amount : client.total), 194, y3 + 5.4, { align: "right" });
     y3 += height;
   });
+  if (metrics) {
+    let historyHeader = function() {
+      doc.addPage();
+      doc.setTextColor(35, 32, 27);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text("Hist\xF3rico de recebidos e indicadores", 13, 23);
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text("Grupo: " + group, 13, 30);
+      doc.text("\xCDndice de inadimplentes: " + percent(metrics.delinquent, metrics.base) + " (" + metrics.delinquent + " de " + metrics.base + " clientes da Aba 01 com atraso).", 13, 37);
+      doc.text("Convers\xE3o: recebido por compara\xE7\xE3o \xF7 saldo em atraso no in\xEDcio do per\xEDodo.", 13, 43);
+      doc.setFillColor(247, 238, 220);
+      doc.rect(13, 49, 184, 8, "F");
+      doc.setFont("helvetica", "bold");
+      doc.text("Datas de corte", 15, 54.5);
+      doc.text("Saldo anterior", 103, 54.5, { align: "right" });
+      doc.text("Recebido", 136, 54.5, { align: "right" });
+      doc.text("Saldo final", 170, 54.5, { align: "right" });
+      doc.text("Convers\xE3o", 194, 54.5, { align: "right" });
+      doc.setFont("helvetica", "normal");
+      return 57;
+    };
+    const percent = (part, whole) => whole ? new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 }).format(part / whole) : "\u2014";
+    let rowY = historyHeader();
+    if (!metrics.periods.length) doc.text("Importe dois relat\xF3rios compar\xE1veis para calcular a convers\xE3o.", 15, rowY + 7);
+    metrics.periods.forEach((period, i3) => {
+      const sameCut = period.from === period.to;
+      const rowHeight = sameCut ? 14 : 9;
+      if (rowY + rowHeight > 276) rowY = historyHeader();
+      if (i3 % 2 === 1) {
+        doc.setFillColor(249, 247, 243);
+        doc.rect(13, rowY, 184, rowHeight, "F");
+      }
+      doc.text(period.from + " a " + period.to, 15, rowY + 6);
+      if (sameCut) {
+        doc.setFontSize(8);
+        doc.text("Emiss\xF5es: " + period.emissionFrom + " a " + period.emissionTo, 15, rowY + 11);
+        doc.setFontSize(10);
+      }
+      doc.text(currency2(period.previous), 103, rowY + 6, { align: "right" });
+      doc.text(currency2(period.received), 136, rowY + 6, { align: "right" });
+      doc.text(currency2(period.pending), 170, rowY + 6, { align: "right" });
+      doc.text(percent(period.received, period.previous), 194, rowY + 6, { align: "right" });
+      rowY += rowHeight;
+    });
+  }
   const pages = doc.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
@@ -58329,6 +58387,7 @@ var companyGroups = new Map([
 var billingGroup = (client) => companyGroups.get(String(client.id)) ?? (client.group === "Aba 01" ? "Mensal" : client.group);
 var base;
 var result;
+var billingBaseIds = /* @__PURE__ */ new Set();
 var activeReport;
 var selected;
 function localBase(mode, bytes) {
@@ -58473,7 +58532,9 @@ $2("import").onsubmit = async (event) => {
 async function showReport(report, baseBytes, { resetFilters = true, clientId = null } = {}) {
   const nextWorkbook = new import_exceljs.default.Workbook();
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
-  const clients = reconcile(nextWorkbook, filterReport(report));
+  const baseIds = /* @__PURE__ */ new Set();
+  const clients = reconcile(nextWorkbook, filterReport(report), baseIds);
+  billingBaseIds = baseIds;
   result = clients;
   activeReport = report;
   selected = clients.find((client) => client.id === clientId) ?? null;
@@ -58562,7 +58623,15 @@ $2("download-pdf").onclick = () => {
   if (!activeReport) return;
   try {
     const { group, viewingLosses, clients } = selectedGroup();
-    const pdf = createReportPdf({ date: activeReport.date, group: group || "Todos", clients, isLoss: viewingLosses, currency });
+    const belongs = (id) => !group || billingGroup({ id, group: billingBaseIds.has(id) ? "Aba 01" : "" }) === group;
+    const lossIds = new Set(losses.list(activeReport.scope?.cnpj).map((client) => client.id));
+    const activeIds = new Set([...billingBaseIds].filter((id) => belongs(id) && !lossIds.has(id)));
+    const metrics = viewingLosses ? null : {
+      base: activeIds.size,
+      delinquent: clients.filter((client) => activeIds.has(client.id)).length,
+      periods: weekly.reportHistory(activeReport, (report) => ({ ...report, clients: report.clients.filter((client) => belongs(client.id)) }))
+    };
+    const pdf = createReportPdf({ date: activeReport.date, group: group || "Todos", clients, isLoss: viewingLosses, currency, metrics });
     const fileGroup = (group || "todos").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
     pdf.save("Top_Control_" + fileGroup + "_" + activeReport.date.replaceAll("/", "-") + ".pdf");
   } catch (error) {

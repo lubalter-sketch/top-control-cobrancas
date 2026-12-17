@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 
-export function createReportPdf({date, group, clients, isLoss, currency}) {
+export function createReportPdf({date, group, clients, isLoss, currency, metrics}) {
   const doc=new jsPDF({unit:'mm',format:'a4'});
   const title=isLoss ? 'Relatório de perdas' : 'Relatório de cobranças';
   const titles=clients.reduce((count,c)=>count+(isLoss ? c.count : c.titles.length),0);
@@ -52,6 +52,54 @@ export function createReportPdf({date, group, clients, isLoss, currency}) {
     doc.text(currency(isLoss ? client.amount : client.total),194,y+5.4,{align:'right'});
     y+=height;
   });
+  if(metrics) {
+    const percent=(part,whole)=>whole ? new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:2}).format(part/whole) : '—';
+    function historyHeader() {
+      doc.addPage();
+      doc.setTextColor(35,32,27);
+      doc.setFont('helvetica','bold');
+      doc.setFontSize(16);
+      doc.text('Histórico de recebidos e indicadores',13,23);
+      doc.setFontSize(10);
+      doc.setFont('helvetica','normal');
+      doc.text('Grupo: '+group,13,30);
+      doc.text('Índice de inadimplentes: '+percent(metrics.delinquent,metrics.base)
+        +' ('+metrics.delinquent+' de '+metrics.base+' clientes da Aba 01 com atraso).',13,37);
+      doc.text('Conversão: recebido por comparação ÷ saldo em atraso no início do período.',13,43);
+      doc.setFillColor(247,238,220);
+      doc.rect(13,49,184,8,'F');
+      doc.setFont('helvetica','bold');
+      doc.text('Datas de corte',15,54.5);
+      doc.text('Saldo anterior',103,54.5,{align:'right'});
+      doc.text('Recebido',136,54.5,{align:'right'});
+      doc.text('Saldo final',170,54.5,{align:'right'});
+      doc.text('Conversão',194,54.5,{align:'right'});
+      doc.setFont('helvetica','normal');
+      return 57;
+    }
+    let rowY=historyHeader();
+    if(!metrics.periods.length) doc.text('Importe dois relatórios comparáveis para calcular a conversão.',15,rowY+7);
+    metrics.periods.forEach((period,i)=>{
+      const sameCut=period.from===period.to;
+      const rowHeight=sameCut ? 14 : 9;
+      if(rowY+rowHeight>276) rowY=historyHeader();
+      if(i%2===1) {
+        doc.setFillColor(249,247,243);
+        doc.rect(13,rowY,184,rowHeight,'F');
+      }
+      doc.text(period.from+' a '+period.to,15,rowY+6);
+      if(sameCut) {
+        doc.setFontSize(8);
+        doc.text('Emissões: '+period.emissionFrom+' a '+period.emissionTo,15,rowY+11);
+        doc.setFontSize(10);
+      }
+      doc.text(currency(period.previous),103,rowY+6,{align:'right'});
+      doc.text(currency(period.received),136,rowY+6,{align:'right'});
+      doc.text(currency(period.pending),170,rowY+6,{align:'right'});
+      doc.text(percent(period.received,period.previous),194,rowY+6,{align:'right'});
+      rowY+=rowHeight;
+    });
+  }
   const pages=doc.getNumberOfPages();
   for(let page=1;page<=pages;page++) {
     doc.setPage(page);
@@ -62,3 +110,4 @@ export function createReportPdf({date, group, clients, isLoss, currency}) {
   }
   return doc;
 }
+

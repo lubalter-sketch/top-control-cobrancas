@@ -72,7 +72,7 @@ export function receivedHistory(reports,filter) {
     if(!earlier) continue;
     try {
       const {totals}=compareReports(filter(earlier.report),filter(report));
-      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after});
+      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after,previous:totals.before});
     } catch { /* Relatórios incompatíveis continuam selecionáveis no comparativo. */ }
   }
   return periods.reverse();
@@ -182,6 +182,13 @@ export function configureWeekly(currency,filter = report => report) {
   el('before').onchange=render;
   el('after').onchange=render;
   return {
+    reportHistory(active,groupFilter) {
+      const available=reports.filter(report=>series(report)===series(active)&&chronology(report,active)<=0);
+      return receivedHistory(available,report=>groupFilter(filter(report))).map(period=>({
+        ...period, from:cutoff(available[period.before]), to:cutoff(available[period.after]),
+        emissionFrom:available[period.before].date, emissionTo:available[period.after].date,
+      }));
+    },
     refresh() { render(); renderHistory(); },
     async restore() {
       try {
@@ -194,6 +201,7 @@ export function configureWeekly(currency,filter = report => report) {
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 
 
 
