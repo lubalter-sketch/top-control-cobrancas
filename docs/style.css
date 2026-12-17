@@ -88,5 +88,3 @@ small, #contact, #placeholder { color: var(--muted); }
 #losses-list td, #losses-list th { text-align: left; padding: .55rem; border-bottom: 1px solid var(--line); }
 #losses-list td:last-child { text-align: right; }
 
-
-#finance-code-label[hidden] { display: none; }

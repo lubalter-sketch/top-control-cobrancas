@@ -3,11 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Cobranças | Top Control</title>
-<link rel="stylesheet" href="./style.css?v=consulta-publicada">
+<link rel="stylesheet" href="./style.css?v=perdas">
 </head>
 <body><main>
 <header class="masthead">
@@ -19,15 +18,12 @@
 <form id="import">
 <label>Faturamento (.xlsx)<input id="base" type="file" accept=".xlsx"><small id="base-note">Selecione na primeira importação.</small></label>
 <label>Contas a receber (.pdf)<input id="report" type="file" accept=".pdf" required></label>
-<label id="finance-code-label" hidden>Código do Financeiro<input id="finance-code" type="password" autocomplete="off"></label>
-<a id="finance-google" href="/api/financeiro?action=entrar" hidden>Entrar com Google para atualizar</a>
 <button id="run">Atualizar cobranças</button>
 </form>
 <p><small><strong>Arquivos para importar:</strong> planilha de faturamento do mês (.xlsx) e relatório do Domínio (.pdf).<br>
 <strong>Domínio:</strong> Relatórios → Contas a Receber → Relação. Marque <strong>Somente abertos</strong> e use o período de vencimento de <strong>01/01/2023 até a data atual</strong>.<br>
 <strong>Para testar o comparativo:</strong> importe primeiro o PDF antigo e depois o atualizado. Mantenha a data inicial e o filtro iguais nos dois.</small></p>
 <p class="status" id="status" role="status"></p>
-<button type="button" class="plain" id="report-source" hidden>Ver relatório publicado</button>
 <button type="button" class="plain" id="clear" hidden>Remover base deste navegador</button>
 </section>
 <section class="card" id="correction-shortcut" hidden></section>
@@ -68,7 +64,7 @@
 </section>
 <details class="card losses" id="losses">
 <summary><strong>Perdas</strong> <span id="losses-count"></span></summary>
-<p id="losses-instructions"><small>Clientes separados das cobranças. Os valores ficam salvos neste navegador e só mudam quando você importa um PDF aqui.</small></p>
+<p><small>Clientes separados das cobranças. Os valores ficam salvos neste navegador e só mudam quando você importa um PDF aqui.</small></p>
 <form id="losses-form">
 <label>PDFs individuais de contas a receber<input id="losses-files" type="file" accept=".pdf" multiple required></label>
 <button id="losses-save">Cadastrar em Perdas</button>
@@ -77,7 +73,7 @@
 <div id="losses-list" class="weekly-scroll"></div>
 </details>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=consulta-publicada"></script></body></html>
+</main><script type="module" src="./app.mjs?v=sem-correcoes-no-comparativo"></script></body></html>
 
 
 

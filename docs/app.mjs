@@ -44443,8 +44443,8 @@ function receivedHistory(reports, filter) {
     previous.set(key2, { report, index: index2 });
     if (!earlier) continue;
     try {
-      const { totals, rows } = compareReports(filter(earlier.report), filter(report));
-      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before, remaining: totals.pending, added: totals.added, increase: totals.increase, rows: rows.filter((row) => row.received || row.added || row.increase) });
+      const { totals } = compareReports(filter(earlier.report), filter(report));
+      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before });
     } catch {
     }
   }
@@ -44732,19 +44732,15 @@ function configureLosses(currency2, readPdf, onChange) {
     entries2 = new Map(JSON.parse(localStorage.getItem(storageKey2) ?? "[]"));
   } catch {
   }
-  function render(publishedEntries) {
-    const readOnly = Boolean(publishedEntries);
-    const data = [...publishedEntries ?? entries2.values()].sort((a3, b2) => a3.name.localeCompare(b2.name, "pt-BR"));
-    el("form").hidden = readOnly;
-    el("instructions").hidden = readOnly;
+  function render() {
+    const data = [...entries2.values()].sort((a3, b2) => a3.name.localeCompare(b2.name, "pt-BR"));
     el("count").textContent = data.length ? data.length + " clientes \xB7 " + currency2(data.reduce((s3, c4) => s3 + c4.amount, 0)) : "Cadastro separado";
     const list = el("list");
     list.replaceChildren();
     if (!data.length) return;
     const table = document.createElement("table");
     const head = table.createTHead().insertRow();
-    const labels = readOnly ? ["Cliente", "T\xEDtulos", "Saldo cadastrado"] : ["Cliente", "T\xEDtulos", "Saldo cadastrado", "Emiss\xE3o", ""];
-    for (const label of labels) {
+    for (const label of ["Cliente", "T\xEDtulos", "Saldo cadastrado", "Emiss\xE3o", ""]) {
       const th = document.createElement("th");
       th.textContent = label;
       th.scope = "col";
@@ -44753,11 +44749,7 @@ function configureLosses(currency2, readPdf, onChange) {
     const body = table.createTBody();
     for (const item of data) {
       const row = body.insertRow();
-      const name = item.id ? item.name + " (#" + item.id + ")" : item.name;
-      const values = [name, item.count || "\u2014", currency2(item.amount)];
-      if (!readOnly) values.push(item.date);
-      for (const value of values) row.insertCell().textContent = value;
-      if (readOnly) continue;
+      for (const value of [item.name + " (#" + item.id + ")", item.count, currency2(item.amount), item.date]) row.insertCell().textContent = value;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "plain";
@@ -44818,7 +44810,6 @@ function configureLosses(currency2, readPdf, onChange) {
   };
   render();
   return {
-    render,
     list(cnpj) {
       return [...entries2.values()].filter((item) => !cnpj || item.cnpj === cnpj).sort((a3, b2) => a3.name.localeCompare(b2.name, "pt-BR"));
     },
@@ -58421,83 +58412,6 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2, me
   return doc;
 }
 
-// published-weekly.mjs
-function configurePublishedWeekly(el, currency2) {
-  const before = el("weekly-before");
-  const after = el("weekly-after");
-  const originalBefore = before.onchange;
-  const originalAfter = after.onchange;
-  const metrics = [
-    ["previous", "Pendente anterior"],
-    ["received", "Recebido por compara\xE7\xE3o"],
-    ["remaining", "Ainda pendente do anterior"],
-    ["added", "Novos atrasos"],
-    ["pending", "Pendente atual"],
-    ["increase", "Acr\xE9scimos"]
-  ];
-  function show(periods) {
-    const history2 = el("weekly-received-rows");
-    history2.replaceChildren();
-    before.replaceChildren();
-    after.replaceChildren();
-    el("weekly-details").hidden = true;
-    el("weekly").hidden = !periods.length;
-    el("weekly-received-history").hidden = !periods.length;
-    if (!periods.length) return;
-    function selectPeriod(index2) {
-      before.value = after.value = String(index2);
-      const period = periods[index2];
-      const totals = el("weekly-totals");
-      totals.replaceChildren();
-      el("weekly-note").textContent = "Recebido por compara\xE7\xE3o soma os t\xEDtulos que sa\xEDram da lista e as redu\xE7\xF5es de saldo.";
-      for (const [key2, label] of metrics) {
-        if (!Number.isFinite(period[key2]) || key2 === "increase" && !period[key2]) continue;
-        const card = document.createElement("div");
-        card.className = "weekly-metric";
-        const caption = document.createElement("span");
-        caption.textContent = label;
-        const amount = document.createElement("strong");
-        amount.textContent = currency2(period[key2]);
-        card.append(caption, amount);
-        totals.append(card);
-      }
-      const differences = el("weekly-clients");
-      differences.replaceChildren();
-      for (const client of period.rows ?? []) {
-        const row = differences.insertRow();
-        row.insertCell().textContent = client.name;
-        for (const amount of [client.before, client.received, client.pending, client.added, client.increase]) {
-          row.insertCell().textContent = currency2(amount);
-        }
-      }
-      el("weekly-details").hidden = !differences.rows.length;
-    }
-    periods.forEach((period, index2) => {
-      before.add(new Option(period.from, String(index2)));
-      after.add(new Option(period.to, String(index2)));
-      const row = history2.insertRow();
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "plain";
-      button.textContent = period.from + " \u2192 " + period.to;
-      button.onclick = () => selectPeriod(index2);
-      row.insertCell().append(button);
-      row.insertCell().textContent = currency2(period.received);
-      row.insertCell().textContent = currency2(period.pending);
-    });
-    before.onchange = () => selectPeriod(Number(before.value));
-    after.onchange = () => selectPeriod(Number(after.value));
-    selectPeriod(0);
-  }
-  return {
-    show,
-    reset() {
-      before.onchange = originalBefore;
-      after.onchange = originalAfter;
-    }
-  };
-}
-
 // browser.mjs
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 var $2 = (id) => document.getElementById(id);
@@ -58512,20 +58426,6 @@ var result;
 var billingBaseIds = /* @__PURE__ */ new Set();
 var activeReport;
 var selected;
-var published;
-var financeCode = "";
-var googleAccess = { enabled: false, authenticated: false };
-try {
-  financeCode = sessionStorage.getItem("top-control-finance-code") ?? "";
-} catch {
-}
-function syncFinanceField() {
-  const canUpdate = Boolean(activeReport && !published || $2("report").files.length);
-  $2("finance-code-label").hidden = googleAccess.enabled || !canUpdate || Boolean(financeCode);
-  $2("finance-google").hidden = !googleAccess.enabled || googleAccess.authenticated;
-  $2("report").required = !(activeReport && !published);
-}
-$2("report").addEventListener("change", syncFinanceField);
 function localBase(mode, bytes) {
   return new Promise((resolve, reject) => {
     const open2 = indexedDB.open("top-control-cobrancas", 1);
@@ -58592,76 +58492,38 @@ function restoreView() {
     return {};
   }
 }
-var sourceKey = "top-control-fonte-relatorio";
-var savedLocalReport;
-var preferPublished = false;
-try {
-  preferPublished = localStorage.getItem(sourceKey) === "publicado";
-} catch {
-}
-function updateSourceButton() {
-  $2("report-source").hidden = !(base && savedLocalReport);
-  $2("report-source").textContent = published ? "Ver relat\xF3rio deste navegador" : "Ver relat\xF3rio publicado";
-}
-async function openLocalReport() {
+var ready = Promise.all([restoreBase(), weekly.restore()]).then(async ([, report]) => {
+  corrections.renderShortcut(weekly.savedReports());
+  if (!base || !report) return;
   const view = restoreView();
   const group = $2("group");
   if ([...group.options].some((option) => option.value === view.group)) group.value = view.group;
   if (typeof view.query === "string") $2("search").value = view.query;
-  await showReport(savedLocalReport, base, { resetFilters: false, clientId: view.clientId });
-  await weekly.restore();
-  corrections.renderShortcut(weekly.savedReports());
-}
-var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).then(async ([, report]) => {
-  savedLocalReport = report;
-  syncFinanceField();
-  updateSourceButton();
-  if (!base || !report || preferPublished) {
-    await refreshPublished();
-    if (published || !base || !report) return;
-  }
   try {
-    await openLocalReport();
+    activeReport = report;
+    await showReport(report, base, { resetFilters: false, clientId: view.clientId });
   } catch (error) {
+    activeReport = null;
     alertUser("N\xE3o foi poss\xEDvel reabrir o \xFAltimo relat\xF3rio. " + error.message, true);
   }
 });
-$2("report-source").onclick = async () => {
-  await ready;
-  try {
-    if (published) await openLocalReport();
-    else await refreshPublished();
-    preferPublished = Boolean(published);
-    try {
-      localStorage.setItem(sourceKey, preferPublished ? "publicado" : "local");
-    } catch {
-    }
-    updateSourceButton();
-  } catch (error) {
-    alertUser("N\xE3o foi poss\xEDvel mudar o relat\xF3rio exibido. " + error.message, true);
-  }
-};
 window.addEventListener("hashchange", () => corrections.renderShortcut(weekly.savedReports()));
 $2("clear").onclick = async () => {
   try {
     await localBase("readwrite");
     base = null;
-    savedLocalReport = null;
-    updateSourceButton();
     result = null;
     activeReport = null;
     selected = null;
     $2("clients").replaceChildren();
     $2("results").hidden = true;
     $2("report").value = "";
-    syncFinanceField();
     $2("base").value = "";
     try {
       localStorage.removeItem(viewKey);
     } catch {
     }
     syncBase();
-    await refreshPublished();
     alertUser("Base removida deste navegador.");
   } catch {
     alertUser("N\xE3o foi poss\xEDvel apagar a base deste navegador.", true);
@@ -58672,25 +58534,13 @@ $2("import").onsubmit = async (event) => {
   await ready;
   const newFile = $2("base").files[0];
   const reportFile = $2("report").files[0];
-  if (!newFile && !base || !reportFile && (!activeReport || published)) return;
-  const code2 = financeCode || $2("finance-code").value.trim();
-  if (googleAccess.enabled && !googleAccess.authenticated) {
-    alertUser("Entre com Google para atualizar o relat\xF3rio.", true);
-    $2("finance-google").focus();
-    return;
-  }
-  if (!googleAccess.enabled && !code2) {
-    syncFinanceField();
-    $2("finance-code").focus();
-    alertUser("Informe o c\xF3digo do Financeiro para atualizar o relat\xF3rio no link p\xFAblico.", true);
-    return;
-  }
+  if (!newFile && !base || !reportFile) return;
   $2("run").disabled = true;
   $2("clear").disabled = true;
   alertUser("Conferindo os t\xEDtulos do relat\xF3rio\u2026");
   try {
     const baseBytes = newFile ? await newFile.arrayBuffer() : base;
-    const report = reportFile ? await extractPdf(pdfjs, await reportFile.arrayBuffer()) : activeReport;
+    const report = await extractPdf(pdfjs, await reportFile.arrayBuffer());
     await showReport(report, baseBytes);
     activeReport = report;
     saveView();
@@ -58704,15 +58554,13 @@ $2("import").onsubmit = async (event) => {
       $2("base").value = "";
       syncBase();
     }
-    if (reportFile) {
+    try {
       await weekly.record(report);
       corrections.renderShortcut(weekly.savedReports());
-      $2("report").value = "";
+    } catch {
+      alertUser("Relat\xF3rio aberto. O hist\xF3rico semanal n\xE3o p\xF4de ser salvo neste navegador.", true);
     }
-    savedLocalReport = report;
-    updateSourceButton();
-    await publishReport(code2);
-    alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
+    if (!$2("status").classList.contains("error")) alertUser("Relat\xF3rio atualizado.");
   } catch (error) {
     alertUser(error.message + (result ? " O \xFAltimo resultado v\xE1lido continua vis\xEDvel." : ""), true);
   } finally {
@@ -58725,13 +58573,6 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
   const baseIds = /* @__PURE__ */ new Set();
   const clients = reconcile(nextWorkbook, filterReport(report), baseIds);
-  if (published) {
-    published = null;
-    publicWeekly.reset();
-    $2("weekly").hidden = true;
-    losses.render();
-    $2("email").hidden = false;
-  }
   billingBaseIds = baseIds;
   result = clients;
   activeReport = report;
@@ -58739,7 +58580,6 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
   $2("edition").textContent = "Relat\xF3rio de " + report.date;
   $2("results").hidden = false;
-  syncFinanceField();
   if (resetFilters) {
     $2("search").value = "";
     $2("group").value = "";
@@ -58750,7 +58590,7 @@ var normalize2 = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowe
 function selectedGroup() {
   const group = $2("group").value;
   const viewingLosses = group === "Perdas";
-  const source = viewingLosses ? published?.losses ?? losses.list(activeReport?.scope?.cnpj) : result;
+  const source = viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
   const clients = source.filter((client) => viewingLosses || !group || billingGroup(client) === group);
   return { group, viewingLosses, clients };
 }
@@ -58775,7 +58615,7 @@ function renderList() {
     const detail = document.createElement("small");
     const category = viewingLosses ? "Perdas" : billingGroup(client);
     const status = !viewingLosses && companyGroups.has(String(client.id)) && client.group !== "Aba 01" ? " \xB7 " + client.group : "";
-    detail.textContent = [client.id, category + status].filter(Boolean).join(" \xB7 ");
+    detail.textContent = client.id + " \xB7 " + category + status;
     const value = document.createElement("span");
     value.textContent = currency(viewingLosses ? client.amount : client.total);
     item.append(label, detail, value);
@@ -58789,21 +58629,13 @@ function renderList() {
   }
   if (!clients.length) list.textContent = "Nenhum cliente neste filtro.";
   if (viewingLosses || !clients.includes(selected)) selected = null;
-  $2("placeholder").textContent = viewingLosses ? "Valores cadastrados em Perdas." : "Selecione um cliente para abrir a cobran\xE7a.";
+  $2("placeholder").textContent = viewingLosses ? "Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da p\xE1gina." : "Selecione um cliente para abrir a cobran\xE7a.";
   $2("charge").hidden = !selected;
-  if (published) {
-    $2("correction-titles").replaceChildren(...(selected?.titles ?? []).map((title) => {
-      const line = document.createElement("p");
-      line.textContent = titleLine(title);
-      return line;
-    }));
-  } else {
-    corrections.renderClient(activeReport, selected);
-  }
+  corrections.renderClient(activeReport, selected);
   $2("placeholder").hidden = Boolean(selected);
   if (!selected) return;
   $2("client-name").textContent = selected.name;
-  $2("contact").textContent = published ? "" : selected.email || "E-mail n\xE3o localizado na Aba 01.";
+  $2("contact").textContent = selected.email || "E-mail n\xE3o localizado na Aba 01.";
   $2("message").value = selected.message;
   $2("copied").textContent = "";
 }
@@ -58833,7 +58665,7 @@ $2("download-pdf").onclick = () => {
     const belongs = (id) => !group || billingGroup({ id, group: billingBaseIds.has(id) ? "Aba 01" : "" }) === group;
     const lossIds = new Set(losses.list(activeReport.scope?.cnpj).map((client) => client.id));
     const activeIds = new Set([...billingBaseIds].filter((id) => belongs(id) && !lossIds.has(id)));
-    const metrics = viewingLosses || published ? null : {
+    const metrics = viewingLosses ? null : {
       base: activeIds.size,
       delinquent: clients.filter((client) => activeIds.has(client.id)).length,
       periods: weekly.reportHistory(activeReport, (report) => ({ ...report, clients: report.clients.filter((client) => belongs(client.id)) }))
@@ -58845,95 +58677,6 @@ $2("download-pdf").onclick = () => {
     alertUser("N\xE3o foi poss\xEDvel gerar o PDF. " + error.message, true);
   }
 };
-async function publishReport(code2) {
-  const clients = result.map((client) => ({
-    id: client.id,
-    name: client.name,
-    group: billingGroup(client),
-    total: client.total,
-    titles: client.titles.map(({ due, month, value }) => ({ due, month, value }))
-  }));
-  const periods = weekly.reportHistory(activeReport, (report) => report);
-  const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ id, name, amount, count }) => ({ id, name, amount, count }));
-  const response = await fetch("/api/consulta", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...!googleAccess.enabled && { Authorization: "Bearer " + code2 } },
-    body: JSON.stringify({ date: activeReport.date, clients, periods, losses: sharedLosses })
-  });
-  const payload = await response.json();
-  if (!response.ok) {
-    if (response.status === 403 && googleAccess.enabled) {
-      await loadGoogleAccess();
-      syncFinanceField();
-    }
-    if (response.status === 403 && !googleAccess.enabled) {
-      financeCode = "";
-      try {
-        sessionStorage.removeItem("top-control-finance-code");
-      } catch {
-      }
-      syncFinanceField();
-    }
-    throw Error(payload.error);
-  }
-  if (!googleAccess.enabled) {
-    financeCode = code2;
-    $2("finance-code").value = "";
-    try {
-      sessionStorage.setItem("top-control-finance-code", code2);
-    } catch {
-    }
-  }
-  syncFinanceField();
-}
-var publicWeekly = configurePublishedWeekly($2, currency);
-function titleLine(title) {
-  return "Vencimento " + title.due + " | compet\xEAncia " + title.month + " | " + currency(title.value);
-}
-async function refreshPublished() {
-  try {
-    const response = await fetch("/api/consulta", { cache: "no-store" });
-    if (response.status === 404 || !document.location.hostname.endsWith(".vercel.app") && !response.ok) return;
-    const payload = await response.json();
-    if (!response.ok) throw Error(payload.error);
-    selected = null;
-    published = payload.conteudo;
-    result = published.clients.map((client) => ({
-      ...client,
-      id: client.id ?? "",
-      message: "Ol\xE1, equipe da " + client.name + "! Tudo bem?\n\nAqui \xE9 do financeiro da Top Control. Identificamos os seguintes t\xEDtulos vencidos em aberto:\n\n" + client.titles.map((title) => "\u2022 " + titleLine(title)).join("\n") + "\n\nTotal em aberto: " + currency(client.total) + ".\n\nSe o pagamento j\xE1 foi realizado, por favor nos encaminhe o comprovante para confer\xEAncia."
-    }));
-    published.losses = published.losses.map((loss) => ({ ...loss, id: loss.id ?? "", count: loss.count ?? 0 }));
-    activeReport = { date: published.date };
-    $2("edition").textContent = "Relat\xF3rio de " + published.date;
-    $2("summary").textContent = result.length + " clientes \xB7 " + result.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(result.reduce((sum, c4) => sum + c4.total, 0));
-    $2("results").hidden = false;
-    $2("email").hidden = true;
-    losses.render(published.losses);
-    $2("correction-shortcut").hidden = true;
-    publicWeekly.show(published.periods);
-    syncFinanceField();
-    updateSourceButton();
-    renderList();
-  } catch (error) {
-    alertUser("N\xE3o foi poss\xEDvel carregar o relat\xF3rio publicado. " + error.message, true);
-  }
-}
-async function loadGoogleAccess() {
-  try {
-    const response = await fetch("/api/financeiro", { cache: "no-store" });
-    if (response.ok) googleAccess = await response.json();
-  } catch {
-  }
-  const url = new URL(location.href);
-  const access = url.searchParams.get("acesso");
-  if (!access) return;
-  url.searchParams.delete("acesso");
-  history.replaceState(null, "", url);
-  if (access === "negado") alertUser("Esta conta Google pode consultar, mas n\xE3o pode atualizar o relat\xF3rio.", true);
-  else if (access === "erro") alertUser("N\xE3o foi poss\xEDvel confirmar o acesso com Google.", true);
-  else if (googleAccess.authenticated) alertUser("Acesso confirmado. Voc\xEA pode atualizar as cobran\xE7as.");
-}
 /*! Bundled license information:
 
 exceljs/dist/exceljs.min.js:

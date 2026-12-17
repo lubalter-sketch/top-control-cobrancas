@@ -18,19 +18,15 @@ export function configureLosses(currency,readPdf,onChange) {
     entries=new Map(JSON.parse(localStorage.getItem(storageKey) ?? '[]'));
   } catch { /* Novos cadastros continuam disponíveis. */ }
 
-  function render(publishedEntries) {
-    const readOnly=Boolean(publishedEntries);
-    const data=[...(publishedEntries ?? entries.values())].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-    el('form').hidden=readOnly;
-    el('instructions').hidden=readOnly;
+  function render() {
+    const data=[...entries.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
     el('count').textContent=data.length ? data.length+' clientes · '+currency(data.reduce((s,c)=>s+c.amount,0)) : 'Cadastro separado';
     const list=el('list');
     list.replaceChildren();
     if(!data.length) return;
     const table=document.createElement('table');
     const head=table.createTHead().insertRow();
-    const labels=readOnly ? ['Cliente','Títulos','Saldo cadastrado'] : ['Cliente','Títulos','Saldo cadastrado','Emissão',''];
-    for(const label of labels) {
+    for(const label of ['Cliente','Títulos','Saldo cadastrado','Emissão','']) {
       const th=document.createElement('th');
       th.textContent=label;
       th.scope='col';
@@ -39,11 +35,7 @@ export function configureLosses(currency,readPdf,onChange) {
     const body=table.createTBody();
     for(const item of data) {
       const row=body.insertRow();
-      const name=item.id ? item.name+' (#'+item.id+')' : item.name;
-      const values=[name,item.count || '—',currency(item.amount)];
-      if (!readOnly) values.push(item.date);
-      for(const value of values) row.insertCell().textContent=value;
-      if (readOnly) continue;
+      for(const value of [item.name+' (#'+item.id+')',item.count,currency(item.amount),item.date]) row.insertCell().textContent=value;
       const button=document.createElement('button');
       button.type='button';
       button.className='plain';
@@ -102,7 +94,6 @@ export function configureLosses(currency,readPdf,onChange) {
 
   render();
   return {
-    render,
     list(cnpj) {
       return [...entries.values()].filter(item=>!cnpj || item.cnpj===cnpj)
         .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
