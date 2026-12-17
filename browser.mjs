@@ -18,10 +18,8 @@ const billingGroup = client => companyGroups.get(String(client.id))
   ?? (client.group === 'Aba 01' ? 'Mensal' : client.group);
 let base;
 let result;
-let workbook;
 let activeReport;
 let selected;
-let downloadUrl;
 
 function localBase(mode, bytes) {
   return new Promise((resolve,reject) => {
@@ -95,11 +93,8 @@ $('clear').onclick=async () => {
     await localBase('readwrite');
     base=null;
     result=null;
-    workbook=null;
     activeReport=null;
     selected=null;
-    if(downloadUrl) URL.revokeObjectURL(downloadUrl);
-    downloadUrl=null;
     $('clients').replaceChildren();
     $('results').hidden=true;
     $('report').value='';
@@ -147,7 +142,6 @@ async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={})
     const nextWorkbook=new Excel.Workbook();
     await nextWorkbook.xlsx.load(baseBytes.slice(0));
     const clients=reconcile(nextWorkbook,filterReport(report));
-    workbook=nextWorkbook;
     result=clients;
     activeReport=report;
     selected=clients.find(client=>client.id===clientId) ?? null;
@@ -238,25 +232,4 @@ $('download-pdf').onclick=()=>{
     alertUser('Não foi possível gerar o PDF. '+error.message,true);
   }
 };
-$('download').onclick=async () => {
-  $('download').disabled=true;
-  try {
-    const bytes=await workbook.xlsx.writeBuffer();
-    if(downloadUrl) URL.revokeObjectURL(downloadUrl);
-    downloadUrl=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    const link=document.createElement('a');
-    link.href=downloadUrl;
-    link.download='Faturamento_com_inadimplencia.xlsx';
-    link.click();
-  } catch(error) {alertUser('Não foi possível gerar o Excel. '+error.message,true);}
-  finally {$('download').disabled=false;}
-};
-
-
-
-
-
-
-
-
 

@@ -44297,8 +44297,8 @@ function parseLines(lines, { includeOpen = false } = {}) {
   return { date, scope: range && cnpj ? { cnpj, start: range[1], end: range[2] } : null, clients: [...clients.values()].filter((client2) => client2.titles.length) };
 }
 var fields = ["Status da cobran\xE7a", "T\xEDtulos em aberto", "Saldo em aberto", "Relat\xF3rio de cobran\xE7a"];
-function reconcile(workbook2, report) {
-  const sheet = workbook2.worksheets[0];
+function reconcile(workbook, report) {
+  const sheet = workbook.worksheets[0];
   if (!sheet) throw Error("A planilha n\xE3o tem abas.");
   let header, columns;
   for (let i3 = 1; i3 <= Math.min(35, sheet.rowCount); i3++) {
@@ -58376,10 +58376,8 @@ var companyGroups = new Map([
 var billingGroup = (client) => companyGroups.get(String(client.id)) ?? (client.group === "Aba 01" ? "Mensal" : client.group);
 var base;
 var result;
-var workbook;
 var activeReport;
 var selected;
-var downloadUrl;
 function localBase(mode, bytes) {
   return new Promise((resolve, reject) => {
     const open2 = indexedDB.open("top-control-cobrancas", 1);
@@ -58465,11 +58463,8 @@ $2("clear").onclick = async () => {
     await localBase("readwrite");
     base = null;
     result = null;
-    workbook = null;
     activeReport = null;
     selected = null;
-    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-    downloadUrl = null;
     $2("clients").replaceChildren();
     $2("results").hidden = true;
     $2("report").value = "";
@@ -58526,7 +58521,6 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   const nextWorkbook = new import_exceljs.default.Workbook();
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
   const clients = reconcile(nextWorkbook, filterReport(report));
-  workbook = nextWorkbook;
   result = clients;
   activeReport = report;
   selected = clients.find((client) => client.id === clientId) ?? null;
@@ -58620,22 +58614,6 @@ $2("download-pdf").onclick = () => {
     pdf.save("Top_Control_" + fileGroup + "_" + activeReport.date.replaceAll("/", "-") + ".pdf");
   } catch (error) {
     alertUser("N\xE3o foi poss\xEDvel gerar o PDF. " + error.message, true);
-  }
-};
-$2("download").onclick = async () => {
-  $2("download").disabled = true;
-  try {
-    const bytes = await workbook.xlsx.writeBuffer();
-    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-    downloadUrl = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-    const link = document.createElement("a");
-    link.href = downloadUrl;
-    link.download = "Faturamento_com_inadimplencia.xlsx";
-    link.click();
-  } catch (error) {
-    alertUser("N\xE3o foi poss\xEDvel gerar o Excel. " + error.message, true);
-  } finally {
-    $2("download").disabled = false;
   }
 };
 /*! Bundled license information:
