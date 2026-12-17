@@ -14,6 +14,6 @@ try {
   }
 }
 if (enabled) {
-  await import('./app.mjs?v=saudacao');
+  await import('./app.mjs?v=grupo-luther');
   document.querySelector('main').removeAttribute('data-inativo');
 }
