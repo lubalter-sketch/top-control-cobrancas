@@ -10,6 +10,18 @@ export function excludedReport(report,excluded) {
   return {...report,clients};
 }
 
+export function findCorrection(reports,match) {
+  const candidates=new Map();
+  for(const report of reports) for(const client of report.clients) {
+    if(String(client.id)!==match.id) continue;
+    for(const title of client.titles) {
+      if(title.due!==match.due || title.month!==match.month || title.value!==match.value) continue;
+      candidates.set(identity(report,client.id,title),{report,client,title});
+    }
+  }
+  return candidates.size===1 ? candidates.values().next().value : null;
+}
+
 export function configureCorrections(currency,onChange) {
   const history=document.getElementById('correction-history');
   const container=document.getElementById('corrections');
@@ -63,6 +75,41 @@ export function configureCorrections(currency,onChange) {
   renderHistory();
   return {
     exclude: report=>excludedReport(report,excluded),
+    renderShortcut(reports) {
+      const target=document.getElementById('correction-shortcut');
+      const params=new URLSearchParams(location.hash.slice(1));
+      const id=params.get('corrigir');
+      target.hidden=!id;
+      target.replaceChildren();
+      if(!id) return;
+      const match={id,due:params.get('vencimento'),month:params.get('competencia'),value:Number(params.get('centavos'))};
+      const candidate=findCorrection(reports,match);
+      const label=document.createElement('h2');
+      label.textContent='Corrigir título do histórico';
+      target.append(label);
+      if(!candidate) {
+        const status=document.createElement('p');
+        status.textContent='Importe o primeiro PDF, que contém o título, para abrir a correção.';
+        target.append(status);
+        return;
+      }
+      const {report,client,title}=candidate;
+      const key=identity(report,client.id,title);
+      const description='Competência '+title.month+' · '+title.due+' · '+currency(title.value);
+      const summary=client.name+' · '+description;
+      if(excluded.has(key)) {
+        const done=document.createElement('p');
+        done.textContent=summary+' — excluído por erro.';
+        target.append(done);
+        return;
+      }
+      row(target,summary,'Excluir por erro',async()=>{
+        const next=new Map(excluded);
+        next.set(key,{name:client.name,description});
+        await save(next,'Título excluído da cobrança e do comparativo.');
+        this.renderShortcut(reports);
+      });
+    },
     renderClient(report,client,target=titles) {
       target.replaceChildren();
       if(!report || !client) return;
@@ -85,5 +132,6 @@ export function configureCorrections(currency,onChange) {
     }
   };
 }
+
 
 

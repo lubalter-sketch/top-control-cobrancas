@@ -75,6 +75,7 @@ function restoreView() {
   catch { return {}; }
 }
 const ready=Promise.all([restoreBase(),weekly.restore()]).then(async([,report])=>{
+  corrections.renderShortcut(weekly.savedReports());
   if(!base || !report) return;
   const view=restoreView();
   const group=$('group');
@@ -88,6 +89,8 @@ const ready=Promise.all([restoreBase(),weekly.restore()]).then(async([,report])=
     alertUser('Não foi possível reabrir o último relatório. '+error.message,true);
   }
 });
+
+window.addEventListener('hashchange',()=>corrections.renderShortcut(weekly.savedReports()));
 
 $('clear').onclick=async () => {
   try {
@@ -129,7 +132,7 @@ $('import').onsubmit=async event => {
       $('base').value='';
       syncBase();
     }
-    try { await weekly.record(report); } catch { alertUser('Relatório aberto. O histórico semanal não pôde ser salvo neste navegador.',true); }
+    try { await weekly.record(report); corrections.renderShortcut(weekly.savedReports()); } catch { alertUser('Relatório aberto. O histórico semanal não pôde ser salvo neste navegador.',true); }
     if (!$('status').classList.contains('error')) alertUser('Relatório atualizado.');
   } catch(error) {
     alertUser(error.message+(result ? ' O último resultado válido continua visível.' : ''),true);
@@ -243,6 +246,7 @@ $('download-pdf').onclick=()=>{
     alertUser('Não foi possível gerar o PDF. '+error.message,true);
   }
 };
+
 
 
 

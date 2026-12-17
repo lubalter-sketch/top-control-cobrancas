@@ -197,6 +197,7 @@ export function configureWeekly(currency,filter = report => report,renderCorrect
   el('before').onchange=render;
   el('after').onchange=render;
   return {
+    savedReports: ()=>reports,
     reportHistory(active,groupFilter) {
       const available=reports.filter(report=>series(report)===series(active)&&chronology(report,active)<=0);
       return receivedHistory(available,report=>groupFilter(filter(report))).map(period=>({
@@ -216,6 +217,7 @@ export function configureWeekly(currency,filter = report => report,renderCorrect
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 
 
 

@@ -44565,6 +44565,7 @@ function configureWeekly(currency2, filter = (report) => report, renderCorrectio
   el("before").onchange = render;
   el("after").onchange = render;
   return {
+    savedReports: () => reports,
     reportHistory(active, groupFilter) {
       const available = reports.filter((report) => series(report) === series(active) && chronology(report, active) <= 0);
       return receivedHistory(available, (report) => groupFilter(filter(report))).map((period) => ({
@@ -44610,6 +44611,17 @@ function excludedReport(report, excluded) {
     titles: client.titles.filter((title) => !excluded.has(identity(report, client.id, title)))
   })).filter((client) => client.titles.length);
   return { ...report, clients };
+}
+function findCorrection(reports, match) {
+  const candidates = /* @__PURE__ */ new Map();
+  for (const report of reports) for (const client of report.clients) {
+    if (String(client.id) !== match.id) continue;
+    for (const title of client.titles) {
+      if (title.due !== match.due || title.month !== match.month || title.value !== match.value) continue;
+      candidates.set(identity(report, client.id, title), { report, client, title });
+    }
+  }
+  return candidates.size === 1 ? candidates.values().next().value : null;
 }
 function configureCorrections(currency2, onChange) {
   const history = document.getElementById("correction-history");
@@ -44663,6 +44675,41 @@ function configureCorrections(currency2, onChange) {
   renderHistory();
   return {
     exclude: (report) => excludedReport(report, excluded),
+    renderShortcut(reports) {
+      const target = document.getElementById("correction-shortcut");
+      const params = new URLSearchParams(location.hash.slice(1));
+      const id = params.get("corrigir");
+      target.hidden = !id;
+      target.replaceChildren();
+      if (!id) return;
+      const match = { id, due: params.get("vencimento"), month: params.get("competencia"), value: Number(params.get("centavos")) };
+      const candidate = findCorrection(reports, match);
+      const label = document.createElement("h2");
+      label.textContent = "Corrigir t\xEDtulo do hist\xF3rico";
+      target.append(label);
+      if (!candidate) {
+        const status2 = document.createElement("p");
+        status2.textContent = "Importe o primeiro PDF, que cont\xE9m o t\xEDtulo, para abrir a corre\xE7\xE3o.";
+        target.append(status2);
+        return;
+      }
+      const { report, client, title } = candidate;
+      const key2 = identity(report, client.id, title);
+      const description = "Compet\xEAncia " + title.month + " \xB7 " + title.due + " \xB7 " + currency2(title.value);
+      const summary = client.name + " \xB7 " + description;
+      if (excluded.has(key2)) {
+        const done = document.createElement("p");
+        done.textContent = summary + " \u2014 exclu\xEDdo por erro.";
+        target.append(done);
+        return;
+      }
+      row(target, summary, "Excluir por erro", async () => {
+        const next = new Map(excluded);
+        next.set(key2, { name: client.name, description });
+        await save(next, "T\xEDtulo exclu\xEDdo da cobran\xE7a e do comparativo.");
+        this.renderShortcut(reports);
+      });
+    },
     renderClient(report, client, target = titles) {
       target.replaceChildren();
       if (!report || !client) return;
@@ -58472,6 +58519,7 @@ function restoreView() {
   }
 }
 var ready = Promise.all([restoreBase(), weekly.restore()]).then(async ([, report]) => {
+  corrections.renderShortcut(weekly.savedReports());
   if (!base || !report) return;
   const view = restoreView();
   const group = $2("group");
@@ -58485,6 +58533,7 @@ var ready = Promise.all([restoreBase(), weekly.restore()]).then(async ([, report
     alertUser("N\xE3o foi poss\xEDvel reabrir o \xFAltimo relat\xF3rio. " + error.message, true);
   }
 });
+window.addEventListener("hashchange", () => corrections.renderShortcut(weekly.savedReports()));
 $2("clear").onclick = async () => {
   try {
     await localBase("readwrite");
@@ -58533,6 +58582,7 @@ $2("import").onsubmit = async (event) => {
     }
     try {
       await weekly.record(report);
+      corrections.renderShortcut(weekly.savedReports());
     } catch {
       alertUser("Relat\xF3rio aberto. O hist\xF3rico semanal n\xE3o p\xF4de ser salvo neste navegador.", true);
     }
