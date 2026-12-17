@@ -90,3 +90,5 @@ small, #contact, #placeholder { color: var(--muted); }
 
 
 #clear { display: none !important; }
+
+main[data-inativo] > :not(.masthead) { display: none; }
