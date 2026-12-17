@@ -36,7 +36,7 @@ export function configureCorrections(currency,onChange) {
     container.hidden=!excluded.size;
     history.replaceChildren();
     for(const [key,entry] of excluded) {
-      row(history,entry.name+' · '+entry.description,'Restaurar',async()=>{
+      row(history,entry.name+' · '+entry.description.replace(/^Boleto [^·]+ · /,''),'Restaurar',async()=>{
         const next=new Map(excluded);
         next.delete(key);
         await save(next,'Título restaurado.');
@@ -74,7 +74,7 @@ export function configureCorrections(currency,onChange) {
         else groups.set(key,{...title});
       }
       for(const [key,title] of groups) {
-        const reference=title.bill ? 'Boleto '+title.bill : 'Competência '+title.month;
+        const reference='Competência '+title.month;
         const description=reference+' · '+title.due+' · '+currency(title.value);
         row(titles,description,'Excluir por erro',async()=>{
           const next=new Map(excluded);
@@ -85,3 +85,4 @@ export function configureCorrections(currency,onChange) {
     }
   };
 }
+

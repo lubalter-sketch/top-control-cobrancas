@@ -44359,7 +44359,7 @@ function reconcile(workbook2, report) {
       row.getCell(statusColumns[3]).numFmt = "dd/mm/yyyy";
     }
     const entries2 = [...client.titles].sort((a3, b2) => isoDate(a3.due).localeCompare(isoDate(b2.due))).map(
-      (t3) => "\u2022 " + t3.due + " | " + currency(t3.value) + " | compet\xEAncia " + t3.month + (t3.bill ? " | boleto " + t3.bill : " | parcela " + t3.part)
+      (t3) => "\u2022 Vencimento " + t3.due + " | compet\xEAncia " + t3.month
     ).join("\n");
     const message = "Ol\xE1, equipe da " + client.name + "! Tudo bem?\n\nAqui \xE9 do financeiro da Top Control. Identificamos os seguintes t\xEDtulos vencidos em aberto:\n\n" + entries2 + "\n\nTotal em aberto: " + currency(total) + ".\n\nSe o pagamento j\xE1 foi realizado, por favor nos encaminhe o comprovante para confer\xEAncia. Se precisar da segunda via ou tiver alguma d\xFAvida, estamos \xE0 disposi\xE7\xE3o.\n\nFinanceiro | Top Control";
     return { ...client, group, total, email, message };
@@ -44452,6 +44452,19 @@ function receivedHistory(reports, filter) {
 function configureWeekly(currency2, filter = (report) => report) {
   const el = (id) => document.getElementById("weekly" + (id ? "-" + id : ""));
   let reports = [];
+  const adjustmentKey = "top-control-recebidos-ajustados-v1";
+  let adjustments = /* @__PURE__ */ new Map();
+  try {
+    adjustments = new Map(JSON.parse(localStorage.getItem(adjustmentKey) ?? "[]"));
+  } catch {
+  }
+  function saveAdjustment(key2, value) {
+    const next = new Map(adjustments);
+    if (value === null) next.delete(key2);
+    else next.set(key2, value);
+    localStorage.setItem(adjustmentKey, JSON.stringify([...next]));
+    adjustments = next;
+  }
   const metrics = [
     ["before", "Pendente anterior"],
     ["received", "Recebido por compara\xE7\xE3o"],
@@ -44480,6 +44493,40 @@ function configureWeekly(currency2, filter = (report) => report) {
       row.insertCell().append(button);
       row.insertCell().textContent = currency2(period.received);
       row.insertCell().textContent = currency2(period.pending);
+      const key2 = JSON.stringify([reportKey(reports[period.before]), reportKey(reports[period.after])]);
+      const saved = adjustments.get(key2);
+      const form = document.createElement("form");
+      form.className = "actions";
+      const field = document.createElement("input");
+      field.type = "text";
+      field.inputMode = "decimal";
+      field.placeholder = "Ex.: 1.250,00";
+      field.setAttribute("aria-label", "Recebido ajustado " + button.textContent);
+      field.value = saved === void 0 ? "" : (saved / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const submit = document.createElement("button");
+      submit.type = "submit";
+      submit.className = "plain";
+      submit.textContent = "Salvar";
+      form.append(field, submit);
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const status = el("adjustment-status");
+        const value = field.value.trim();
+        const valid = /^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value);
+        const [whole, fraction = ""] = value.replaceAll(".", "").split(",");
+        const cents2 = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+        if (value && (!valid || !Number.isSafeInteger(cents2))) {
+          status.textContent = "Informe um valor em reais, por exemplo 1.250,00.";
+          return;
+        }
+        try {
+          saveAdjustment(key2, value ? cents2 : null);
+          status.textContent = value ? "Recebido ajustado salvo." : "Ajuste retirado.";
+        } catch {
+          status.textContent = "O navegador n\xE3o conseguiu salvar o ajuste.";
+        }
+      };
+      row.insertCell().append(form);
     }
   }
   function render() {
@@ -44568,120 +44615,6 @@ function configureWeekly(currency2, filter = (report) => report) {
   };
 }
 
-// backup.mjs
-var format = "top-control-cobrancas-backup";
-var baseStore = ["top-control-cobrancas", "arquivos"];
-var reportStore = ["top-control-comparativo-semanal", "relatorios"];
-var stateKeys = ["top-control-perdas-v1", "top-control-titulos-com-erro-v1", "top-control-cobrancas-vista"];
-function access([name, storeName], mode, action) {
-  return new Promise((resolve, reject) => {
-    const open2 = indexedDB.open(name, 1);
-    open2.onupgradeneeded = () => open2.result.createObjectStore(storeName);
-    open2.onerror = () => reject(open2.error);
-    open2.onsuccess = () => {
-      const db = open2.result;
-      const tx = db.transaction(storeName, mode);
-      const store = tx.objectStore(storeName);
-      const read = action(store);
-      tx.oncomplete = () => {
-        db.close();
-        resolve(read());
-      };
-      tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
-    };
-  });
-}
-var readBase = () => access(baseStore, "readonly", (store) => {
-  const value = store.get("base");
-  return () => value.result;
-});
-var readReports = () => access(reportStore, "readonly", (store) => {
-  const keys = store.getAllKeys();
-  const reports = store.getAll();
-  return () => keys.result.map((key2, index2) => [key2, reports.result[index2]]);
-});
-function encodeBase(buffer) {
-  if (!buffer) return null;
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i3 = 0; i3 < bytes.length; i3 += 32768) binary += String.fromCharCode(...bytes.subarray(i3, i3 + 32768));
-  return btoa(binary);
-}
-function readLocal(key2) {
-  return JSON.parse(localStorage.getItem(key2) ?? "null");
-}
-async function collectBackup() {
-  const [base2, reports] = await Promise.all([readBase(), readReports()]);
-  const settings = Object.fromEntries(stateKeys.map((key2) => [key2, readLocal(key2)]));
-  return { format, version: 1, base: encodeBase(base2), reports, settings };
-}
-async function restoreBackup(backup) {
-  const pairs = (items) => Array.isArray(items) && items.every((item) => Array.isArray(item) && item.length === 2 && typeof item[0] === "string");
-  const day = (value) => typeof value === "string" && /^\d{2}\/\d{2}\/\d{4}$/.test(value);
-  if (backup?.format !== format || backup.version !== 1 || !pairs(backup.reports) || !backup.settings || !(backup.base === null || typeof backup.base === "string") || !backup.reports.every(([, r2]) => day(r2?.date) && Array.isArray(r2.clients) && r2.clients.every((c4) => typeof c4?.name === "string" && Array.isArray(c4.titles))) || stateKeys.slice(0, 2).some((k2) => backup.settings[k2] != null && !pairs(backup.settings[k2]))) {
-    throw Error("Selecione um backup v\xE1lido da Central de Cobran\xE7as.");
-  }
-  const bytes = backup.base === null ? null : Uint8Array.from(atob(backup.base), (c4) => c4.charCodeAt(0));
-  if (bytes && (bytes[0] !== 80 || bytes[1] !== 75)) throw Error("O backup cont\xE9m uma planilha inv\xE1lida.");
-  await access(reportStore, "readwrite", (store) => {
-    for (const [key2, report] of backup.reports) {
-      const existing = store.get(key2);
-      existing.onsuccess = () => {
-        if (!existing.result || (report.savedAt ?? 0) > (existing.result.savedAt ?? 0)) store.put(report, key2);
-      };
-    }
-    return () => void 0;
-  });
-  if (bytes) await access(baseStore, "readwrite", (store) => {
-    const existing = store.get("base");
-    existing.onsuccess = () => {
-      if (!existing.result) store.put(bytes.buffer, "base");
-    };
-    return () => void 0;
-  });
-  for (const key2 of stateKeys.slice(0, 2)) {
-    if (backup.settings[key2] == null) continue;
-    localStorage.setItem(key2, JSON.stringify([...new Map([...backup.settings[key2], ...readLocal(key2) ?? []])]));
-  }
-  const view = stateKeys[2];
-  if (backup.settings[view] && readLocal(view) == null) localStorage.setItem(view, JSON.stringify(backup.settings[view]));
-}
-function setupBackup() {
-  const status = document.getElementById("backup-status");
-  const save = document.getElementById("export-backup");
-  const input = document.getElementById("import-backup");
-  save.onclick = async () => {
-    try {
-      const backup = await collectBackup();
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
-      link.download = "Top_Control_Backup.json";
-      link.click();
-      const url = link.href;
-      setTimeout(() => URL.revokeObjectURL(url), 1e3);
-      status.textContent = "Backup exportado.";
-    } catch (error) {
-      status.textContent = "N\xE3o foi poss\xEDvel exportar. " + error.message;
-    }
-  };
-  input.onchange = async () => {
-    const file = input.files[0];
-    if (!file) return;
-    input.disabled = true;
-    try {
-      await restoreBackup(JSON.parse(await file.text()));
-      location.reload();
-    } catch (error) {
-      status.textContent = "N\xE3o foi poss\xEDvel importar o backup. " + error.message;
-      input.value = "";
-      input.disabled = false;
-    }
-  };
-}
-
 // corrections.mjs
 var storageKey = "top-control-titulos-com-erro-v1";
 var identity = (report, id, title) => JSON.stringify([
@@ -44725,7 +44658,7 @@ function configureCorrections(currency2, onChange) {
     container.hidden = !excluded.size;
     history.replaceChildren();
     for (const [key2, entry] of excluded) {
-      row(history, entry.name + " \xB7 " + entry.description, "Restaurar", async () => {
+      row(history, entry.name + " \xB7 " + entry.description.replace(/^Boleto [^·]+ · /, ""), "Restaurar", async () => {
         const next = new Map(excluded);
         next.delete(key2);
         await save(next, "T\xEDtulo restaurado.");
@@ -44762,7 +44695,7 @@ function configureCorrections(currency2, onChange) {
         else groups.set(key2, { ...title });
       }
       for (const [key2, title] of groups) {
-        const reference = title.bill ? "Boleto " + title.bill : "Compet\xEAncia " + title.month;
+        const reference = "Compet\xEAncia " + title.month;
         const description = reference + " \xB7 " + title.due + " \xB7 " + currency2(title.value);
         row(titles, description, "Excluir por erro", async () => {
           const next = new Map(excluded);
@@ -58435,7 +58368,6 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2 }) 
 // browser.mjs
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 var $2 = (id) => document.getElementById(id);
-setupBackup();
 var companyGroups = new Map([
   ...["1016", "1017", "1020", "1022", "1021", "1018", "1019", "1111", "1110", "1112", "1113"].map((id) => [id, "Minister"]),
   ...["896", "1057", "897", "892", "980", "902", "900", "983", "893", "930", "901", "1102"].map((id) => [id, "Raiomondi"]),
