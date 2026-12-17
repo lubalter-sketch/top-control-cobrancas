@@ -58302,38 +58302,53 @@ E.API.PDFObject = (function() {
 })();
 
 // report-pdf.mjs
-function createReportPdf({ date, group, clients, isLoss, currency: currency2, metrics, groupFor }) {
+function createReportPdf(report) {
+  let scale = 1;
+  let doc = renderReport(report, scale);
+  while (doc.getNumberOfPages() > 3) {
+    scale *= 0.86;
+    doc = renderReport(report, scale);
+  }
+  return doc;
+}
+function renderReport({ date, group, clients, isLoss, currency: currency2, metrics, groupFor }, scale) {
   const doc = new E({ unit: "mm", format: "a4" });
   const title = isLoss ? "Relat\xF3rio de perdas" : "Relat\xF3rio de cobran\xE7as";
   const titles = clients.reduce((count, c4) => count + (isLoss ? c4.count : c4.titles.length), 0);
   const total = clients.reduce((sum, c4) => sum + (isLoss ? c4.amount : c4.total), 0);
   doc.setProperties({ title: title + " | Top Control" });
+  const bottom = 280;
+  const bodySize = 9 * scale;
+  const bandHeight = 6 * scale;
+  const rowBaseline = 3.45 * scale;
+  const lineStep = 3.65 * scale;
   function header(firstPage) {
     doc.setFillColor(24, 22, 19);
-    doc.rect(13, 13, 184, 30, "F");
+    doc.rect(13, 13, 184, 18, "F");
     doc.setFillColor(211, 174, 112);
-    doc.rect(13, 41, 184, 2, "F");
+    doc.rect(13, 30, 184, 1, "F");
     doc.setTextColor(230, 197, 139);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
-    doc.text("TOP CONTROL", 18, 23);
+    doc.text("TOP CONTROL", 18, 20);
     doc.setTextColor(255, 255, 255);
-    doc.setFontSize(17);
-    doc.text(title, 18, 34);
+    doc.setFontSize(14);
+    doc.text(title, 18, 27);
     doc.setTextColor(35, 32, 27);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text("Grupo: " + group + (isLoss ? "" : "  |  Emiss\xE3o do relat\xF3rio: " + date), 13, 51);
-    if (firstPage) doc.text(clients.length + (clients.length === 1 ? " cliente" : " clientes") + "  |  " + titles + (titles === 1 ? " t\xEDtulo" : " t\xEDtulos") + "  |  Total: " + currency2(total), 13, 57);
+    doc.setFontSize(9);
+    doc.text("Grupo: " + group + (isLoss ? "" : "  |  Emiss\xE3o do relat\xF3rio: " + date), 13, 37);
+    if (firstPage) doc.text(clients.length + (clients.length === 1 ? " cliente" : " clientes") + "  |  " + titles + (titles === 1 ? " t\xEDtulo" : " t\xEDtulos") + "  |  Total: " + currency2(total), 13, 42);
     doc.setFillColor(247, 238, 220);
-    doc.rect(13, 62, 184, 8, "F");
+    doc.rect(13, 46, 184, 6, "F");
     doc.setFont("helvetica", "bold");
-    doc.text("C\xF3digo", 16, 67.4);
-    doc.text("Cliente", 34, 67.4);
-    doc.text("T\xEDtulos", 153, 67.4, { align: "right" });
-    doc.text("Saldo em aberto", 194, 67.4, { align: "right" });
+    doc.text("C\xF3digo", 16, 50.2);
+    doc.text("Cliente", 34, 50.2);
+    doc.text("T\xEDtulos", 153, 50.2, { align: "right" });
+    doc.text("Saldo em aberto", 194, 50.2, { align: "right" });
     doc.setFont("helvetica", "normal");
-    return 70;
+    doc.setFontSize(bodySize);
+    return 52;
   }
   let y3 = header(true);
   if (!clients.length) doc.text("Nenhum cliente neste grupo.", 16, y3 + 7);
@@ -58349,21 +58364,21 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2, me
   }
   function sectionHeader(name, subtotal, continuation = false) {
     doc.setFillColor(247, 238, 220);
-    doc.rect(13, y3, 184, 8, "F");
+    doc.rect(13, y3, 184, bandHeight, "F");
     doc.setFont("helvetica", "bold");
-    doc.text(name + (continuation ? " (continua\xE7\xE3o)" : ""), 16, y3 + 5.4);
-    doc.text("Subtotal: " + currency2(subtotal), 194, y3 + 5.4, { align: "right" });
+    doc.text(name + (continuation ? " (continua\xE7\xE3o)" : ""), 16, y3 + rowBaseline);
+    doc.text("Subtotal: " + currency2(subtotal), 194, y3 + rowBaseline, { align: "right" });
     doc.setFont("helvetica", "normal");
-    y3 += 8;
+    y3 += bandHeight;
   }
   const orderedSections = [...sections].sort(([a3], [b2]) => a3.localeCompare(b2, "pt-BR"));
   for (const [name, members] of orderedSections) {
     const subtotal = members.reduce((sum, client) => sum + client.total, 0);
     for (const [i3, client] of members.entries()) {
       const lines = doc.splitTextToSize(client.name, 103);
-      const height = Math.max(8, 4.2 * lines.length + 4);
-      const headingHeight = name && i3 === 0 ? 8 : 0;
-      if (y3 + headingHeight + height > 276) {
+      const height = lineStep * lines.length + 1.3 * scale;
+      const headingHeight = name && i3 === 0 ? bandHeight : 0;
+      if (y3 + headingHeight + height > bottom) {
         doc.addPage();
         y3 = header(false);
         if (name && i3 > 0) sectionHeader(name, subtotal, true);
@@ -58373,57 +58388,62 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2, me
         doc.setFillColor(249, 247, 243);
         doc.rect(13, y3, 184, height, "F");
       }
-      doc.text(String(client.id), 16, y3 + 5.4);
-      doc.text(lines, 34, y3 + 5.4, { lineHeightFactor: 1.19 });
-      doc.text(String(isLoss ? client.count : client.titles.length), 153, y3 + 5.4, { align: "right" });
-      doc.text(currency2(isLoss ? client.amount : client.total), 194, y3 + 5.4, { align: "right" });
+      doc.text(String(client.id), 16, y3 + rowBaseline);
+      doc.text(lines, 34, y3 + rowBaseline, { lineHeightFactor: 1.15 });
+      doc.text(String(isLoss ? client.count : client.titles.length), 153, y3 + rowBaseline, { align: "right" });
+      doc.text(currency2(isLoss ? client.amount : client.total), 194, y3 + rowBaseline, { align: "right" });
       y3 += height;
     }
   }
   if (metrics) {
-    let historyHeader = function() {
-      doc.addPage();
+    let historyHeader = function(top) {
       doc.setTextColor(35, 32, 27);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(16);
-      doc.text("Hist\xF3rico de recebidos e indicadores", 13, 23);
-      doc.setFontSize(10);
+      doc.setFontSize(12);
+      doc.text("Hist\xF3rico de recebidos e indicadores", 13, top + 5);
+      doc.setFontSize(8.5);
       doc.setFont("helvetica", "normal");
-      doc.text("Grupo: " + group, 13, 30);
-      doc.text("\xCDndice de inadimplentes: " + percent(metrics.delinquent, metrics.base) + " (" + metrics.delinquent + " de " + metrics.base + " clientes da Aba 01 com atraso).", 13, 37);
-      doc.text("Convers\xE3o: recebido por compara\xE7\xE3o \xF7 saldo em atraso no in\xEDcio do per\xEDodo.", 13, 43);
+      doc.text("Grupo: " + group + "  |  \xCDndice de inadimplentes: " + percent(metrics.delinquent, metrics.base) + " (" + metrics.delinquent + " de " + metrics.base + " clientes da Aba 01 com atraso).", 13, top + 10);
+      doc.text("Convers\xE3o: recebido por compara\xE7\xE3o \xF7 saldo em atraso no in\xEDcio do per\xEDodo.", 13, top + 14.5);
       doc.setFillColor(247, 238, 220);
-      doc.rect(13, 49, 184, 8, "F");
+      doc.rect(13, top + 17, 184, 6, "F");
       doc.setFont("helvetica", "bold");
-      doc.text("Datas de corte", 15, 54.5);
-      doc.text("Saldo anterior", 103, 54.5, { align: "right" });
-      doc.text("Recebido", 136, 54.5, { align: "right" });
-      doc.text("Saldo final", 170, 54.5, { align: "right" });
-      doc.text("Convers\xE3o", 194, 54.5, { align: "right" });
+      for (const [label, x2] of columns) doc.text(label, x2, top + 21, { align: x2 === 15 ? "left" : "right" });
       doc.setFont("helvetica", "normal");
-      return 57;
+      doc.setFontSize(bodySize);
+      return top + 23;
     };
     const percent = (part, whole) => whole ? new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 }).format(part / whole) : "\u2014";
-    let rowY = historyHeader();
-    if (!metrics.periods.length) doc.text("Importe dois relat\xF3rios compar\xE1veis para calcular a convers\xE3o.", 15, rowY + 7);
+    const columns = [["Datas de corte", 15], ["Saldo anterior", 103], ["Recebido", 136], ["Saldo final", 170], ["Convers\xE3o", 194]];
+    const historyRowHeight = (period) => (period?.from === period?.to ? 8.6 : 5.2) * scale;
+    let historyTop = y3 + 5;
+    if (historyTop + 23 + historyRowHeight(metrics.periods[0]) > bottom) {
+      doc.addPage();
+      historyTop = 13;
+    }
+    let rowY = historyHeader(historyTop);
+    if (!metrics.periods.length) doc.text("Importe dois relat\xF3rios compar\xE1veis para calcular a convers\xE3o.", 15, rowY + 4);
     metrics.periods.forEach((period, i3) => {
       const sameCut = period.from === period.to;
-      const rowHeight = sameCut ? 14 : 9;
-      if (rowY + rowHeight > 276) rowY = historyHeader();
+      const rowHeight = historyRowHeight(period);
+      if (rowY + rowHeight > bottom) {
+        doc.addPage();
+        rowY = historyHeader(13);
+      }
       if (i3 % 2 === 1) {
         doc.setFillColor(249, 247, 243);
         doc.rect(13, rowY, 184, rowHeight, "F");
       }
-      doc.text(period.from + " a " + period.to, 15, rowY + 6);
+      doc.text(period.from + " a " + period.to, 15, rowY + rowBaseline);
       if (sameCut) {
-        doc.setFontSize(8);
-        doc.text("Emiss\xF5es: " + period.emissionFrom + " a " + period.emissionTo, 15, rowY + 11);
-        doc.setFontSize(10);
+        doc.setFontSize(7.5 * scale);
+        doc.text("Emiss\xF5es: " + period.emissionFrom + " a " + period.emissionTo, 15, rowY + 7 * scale);
+        doc.setFontSize(bodySize);
       }
-      doc.text(currency2(period.previous), 103, rowY + 6, { align: "right" });
-      doc.text(currency2(period.received), 136, rowY + 6, { align: "right" });
-      doc.text(currency2(period.pending), 170, rowY + 6, { align: "right" });
-      doc.text(percent(period.received, period.previous), 194, rowY + 6, { align: "right" });
+      doc.text(currency2(period.previous), 103, rowY + rowBaseline, { align: "right" });
+      doc.text(currency2(period.received), 136, rowY + rowBaseline, { align: "right" });
+      doc.text(currency2(period.pending), 170, rowY + rowBaseline, { align: "right" });
+      doc.text(percent(period.received, period.previous), 194, rowY + rowBaseline, { align: "right" });
       rowY += rowHeight;
     });
   }

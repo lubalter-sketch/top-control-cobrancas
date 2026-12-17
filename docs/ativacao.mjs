@@ -14,6 +14,6 @@ try {
   }
 }
 if (enabled) {
-  await import('./app.mjs?v=grupo-luther');
+  await import('./app.mjs?v=pdf-compacto');
   document.querySelector('main').removeAttribute('data-inativo');
 }
