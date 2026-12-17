@@ -81,18 +81,6 @@ export function receivedHistory(reports,filter) {
 export function configureWeekly(currency,filter = report => report) {
   const el=id=>document.getElementById('weekly'+(id ? '-'+id : ''));
   let reports=[];
-  const adjustmentKey='top-control-recebidos-ajustados-v1';
-  let adjustments=new Map();
-  try { adjustments=new Map(JSON.parse(localStorage.getItem(adjustmentKey) ?? '[]')); } catch { /* O cálculo original fica disponível. */ }
-
-  function saveAdjustment(key,value) {
-    const next=new Map(adjustments);
-    if(value===null) next.delete(key);
-    else next.set(key,value);
-    localStorage.setItem(adjustmentKey,JSON.stringify([...next]));
-    adjustments=next;
-  }
-
   const metrics=[
     ['before','Pendente anterior'],
     ['received','Recebido por comparação'],
@@ -122,38 +110,6 @@ export function configureWeekly(currency,filter = report => report) {
       row.insertCell().append(button);
       row.insertCell().textContent=currency(period.received);
       row.insertCell().textContent=currency(period.pending);
-      const key=JSON.stringify([reportKey(reports[period.before]),reportKey(reports[period.after])]);
-      const saved=adjustments.get(key);
-      const form=document.createElement('form');
-      form.className='actions';
-      const field=document.createElement('input');
-      field.type='text';
-      field.inputMode='decimal';
-      field.placeholder='Ex.: 1.250,00';
-      field.setAttribute('aria-label','Recebido ajustado '+button.textContent);
-      field.value=saved===undefined ? '' : (saved/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-      const submit=document.createElement('button');
-      submit.type='submit';
-      submit.className='plain';
-      submit.textContent='Salvar';
-      form.append(field,submit);
-      form.onsubmit=event=>{
-        event.preventDefault();
-        const status=el('adjustment-status');
-        const value=field.value.trim();
-        const valid=/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value);
-        const [whole,fraction='']=value.replaceAll('.','').split(',');
-        const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
-        if(value && (!valid || !Number.isSafeInteger(cents))) {
-          status.textContent='Informe um valor em reais, por exemplo 1.250,00.';
-          return;
-        }
-        try {
-          saveAdjustment(key,value ? cents : null);
-          status.textContent=value ? 'Recebido ajustado salvo.' : 'Ajuste retirado.';
-        } catch {status.textContent='O navegador não conseguiu salvar o ajuste.';}
-      };
-      row.insertCell().append(form);
     }
   }
 
@@ -238,6 +194,7 @@ export function configureWeekly(currency,filter = report => report) {
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 
 
 
