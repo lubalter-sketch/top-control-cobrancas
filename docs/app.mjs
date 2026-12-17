@@ -58502,6 +58502,7 @@ var base;
 var result;
 var billingBaseIds = /* @__PURE__ */ new Set();
 var activeReport;
+var localReport;
 var selected;
 var published;
 var financeCode = "";
@@ -58584,26 +58585,41 @@ function restoreView() {
   }
 }
 var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).then(async ([, report]) => {
+  localReport = report;
   syncFinanceField();
-  corrections.renderShortcut(weekly.savedReports());
-  if (!base || !report) return refreshPublished();
+  $2("local-report").hidden = !(base && localReport);
+  await refreshPublished();
+  if (!published && base && localReport) await showLocalReport();
+});
+async function showLocalReport() {
   const view = restoreView();
   const group = $2("group");
   if ([...group.options].some((option) => option.value === view.group)) group.value = view.group;
   if (typeof view.query === "string") $2("search").value = view.query;
+  await showReport(localReport, base, { resetFilters: false, clientId: view.clientId });
+  await weekly.restore();
+  corrections.renderShortcut(weekly.savedReports());
+}
+$2("local-report").onclick = async () => {
   try {
-    activeReport = report;
-    await showReport(report, base, { resetFilters: false, clientId: view.clientId });
+    if (published) {
+      await showLocalReport();
+      alertUser("Voc\xEA est\xE1 vendo o relat\xF3rio salvo neste navegador.");
+    } else {
+      await refreshPublished();
+      if (published) alertUser("Voc\xEA est\xE1 vendo o relat\xF3rio publicado.");
+    }
   } catch (error) {
-    activeReport = null;
-    alertUser("N\xE3o foi poss\xEDvel reabrir o \xFAltimo relat\xF3rio. " + error.message, true);
+    alertUser("N\xE3o foi poss\xEDvel reabrir o relat\xF3rio. " + error.message, true);
   }
-});
+};
 window.addEventListener("hashchange", () => corrections.renderShortcut(weekly.savedReports()));
 $2("clear").onclick = async () => {
   try {
     await localBase("readwrite");
     base = null;
+    localReport = null;
+    $2("local-report").hidden = true;
     result = null;
     activeReport = null;
     selected = null;
@@ -58665,8 +58681,11 @@ $2("import").onsubmit = async (event) => {
       corrections.renderShortcut(weekly.savedReports());
       $2("report").value = "";
     }
+    localReport = report;
+    $2("local-report").hidden = !(base && localReport);
     await publishReport(code2);
-    alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
+    await refreshPublished();
+    if (published) alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
   } catch (error) {
     alertUser(error.message + (result ? " O \xFAltimo resultado v\xE1lido continua vis\xEDvel." : ""), true);
   } finally {
@@ -58691,7 +58710,8 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   activeReport = report;
   selected = clients.find((client) => client.id === clientId) ?? null;
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
-  $2("edition").textContent = "Relat\xF3rio de " + report.date;
+  $2("edition").textContent = "Relat\xF3rio deste navegador de " + report.date;
+  $2("local-report").textContent = "Ver relat\xF3rio publicado";
   $2("results").hidden = false;
   syncFinanceField();
   if (resetFilters) {
@@ -58850,8 +58870,8 @@ async function refreshPublished() {
     if (response.status === 404 || !document.location.hostname.endsWith(".vercel.app") && !response.ok) return;
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error);
-    if (activeReport && !published) return;
     published = payload.conteudo;
+    selected = null;
     result = published.clients.map((client) => ({
       ...client,
       id: client.id ?? "",
@@ -58860,6 +58880,9 @@ async function refreshPublished() {
     published.losses = published.losses.map((loss) => ({ ...loss, id: loss.id ?? "", count: loss.count ?? 0 }));
     activeReport = { date: published.date };
     $2("edition").textContent = "Relat\xF3rio de " + published.date;
+    $2("local-report").textContent = "Ver relat\xF3rio deste navegador";
+    $2("correction-shortcut").hidden = true;
+    syncFinanceField();
     $2("summary").textContent = result.length + " clientes \xB7 " + result.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(result.reduce((sum, c4) => sum + c4.total, 0));
     $2("results").hidden = false;
     $2("email").hidden = true;

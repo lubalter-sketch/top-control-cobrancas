@@ -21,6 +21,7 @@ let base;
 let result;
 let billingBaseIds=new Set();
 let activeReport;
+let localReport;
 let selected;
 let published;
 let financeCode='';
@@ -88,21 +89,36 @@ function restoreView() {
   catch { return {}; }
 }
 const ready=Promise.all([restoreBase(),weekly.restore(),loadGoogleAccess()]).then(async([,report])=>{
+  localReport=report;
   syncFinanceField();
-  corrections.renderShortcut(weekly.savedReports());
-  if(!base || !report) return refreshPublished();
+  $('local-report').hidden=!(base && localReport);
+  await refreshPublished();
+  if (!published && base && localReport) await showLocalReport();
+});
+
+async function showLocalReport() {
   const view=restoreView();
   const group=$('group');
-  if([...group.options].some(option=>option.value===view.group)) group.value=view.group;
-  if(typeof view.query==='string') $('search').value=view.query;
+  if ([...group.options].some(option=>option.value===view.group)) group.value=view.group;
+  if (typeof view.query==='string') $('search').value=view.query;
+  await showReport(localReport,base,{resetFilters:false,clientId:view.clientId});
+  await weekly.restore();
+  corrections.renderShortcut(weekly.savedReports());
+}
+
+$('local-report').onclick=async()=>{
   try {
-    activeReport=report;
-    await showReport(report,base,{resetFilters:false,clientId:view.clientId});
+    if (published) {
+      await showLocalReport();
+      alertUser('Você está vendo o relatório salvo neste navegador.');
+    } else {
+      await refreshPublished();
+      if (published) alertUser('Você está vendo o relatório publicado.');
+    }
   } catch(error) {
-    activeReport=null;
-    alertUser('Não foi possível reabrir o último relatório. '+error.message,true);
+    alertUser('Não foi possível reabrir o relatório. '+error.message,true);
   }
-});
+};
 
 window.addEventListener('hashchange',()=>corrections.renderShortcut(weekly.savedReports()));
 
@@ -110,6 +126,8 @@ $('clear').onclick=async () => {
   try {
     await localBase('readwrite');
     base=null;
+    localReport=null;
+    $('local-report').hidden=true;
     result=null;
     activeReport=null;
     selected=null;
@@ -165,8 +183,11 @@ $('import').onsubmit=async event => {
       corrections.renderShortcut(weekly.savedReports());
       $('report').value='';
     }
+    localReport=report;
+    $('local-report').hidden=!(base && localReport);
     await publishReport(code);
-    alertUser('Relatório atualizado no endereço principal.');
+    await refreshPublished();
+    if (published) alertUser('Relatório atualizado no endereço principal.');
   } catch(error) {
     alertUser(error.message+(result ? ' O último resultado válido continua visível.' : ''),true);
   } finally {
@@ -193,7 +214,8 @@ async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={})
     selected=clients.find(client=>client.id===clientId) ?? null;
     $('summary').textContent=clients.length+' clientes · '+clients.reduce((sum,c)=>sum+c.titles.length,0)
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
-    $('edition').textContent='Relatório de '+report.date;
+    $('edition').textContent='Relatório deste navegador de '+report.date;
+    $('local-report').textContent='Ver relatório publicado';
     $('results').hidden=false;
     syncFinanceField();
     if(resetFilters) {
@@ -345,8 +367,8 @@ async function refreshPublished() {
     if (response.status===404 || !document.location.hostname.endsWith('.vercel.app') && !response.ok) return;
     const payload=await response.json();
     if (!response.ok) throw Error(payload.error);
-    if (activeReport && !published) return;
     published=payload.conteudo;
+    selected=null;
     result=published.clients.map(client=>({
       ...client,id:client.id ?? '',
       message:'Olá, equipe da '+client.name+'! Tudo bem?\n\nAqui é do financeiro da Top Control. Identificamos os seguintes títulos vencidos em aberto:\n\n'
@@ -356,6 +378,9 @@ async function refreshPublished() {
     published.losses=published.losses.map(loss=>({...loss,id:loss.id ?? '',count:loss.count ?? 0}));
     activeReport={date:published.date};
     $('edition').textContent='Relatório de '+published.date;
+    $('local-report').textContent='Ver relatório deste navegador';
+    $('correction-shortcut').hidden=true;
+    syncFinanceField();
     $('summary').textContent=result.length+' clientes · '+result.reduce((sum,c)=>sum+c.titles.length,0)
       +' títulos vencidos · '+currency(result.reduce((sum,c)=>sum+c.total,0));
     $('results').hidden=false;
