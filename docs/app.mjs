@@ -58592,13 +58592,7 @@ function restoreView() {
     return {};
   }
 }
-var sourceKey = "top-control-fonte-relatorio";
 var savedLocalReport;
-var preferPublished = false;
-try {
-  preferPublished = localStorage.getItem(sourceKey) === "publicado";
-} catch {
-}
 function updateSourceButton() {
   $2("report-source").hidden = !(base && savedLocalReport);
   $2("report-source").textContent = published ? "Ver relat\xF3rio deste navegador" : "Ver relat\xF3rio publicado";
@@ -58616,10 +58610,8 @@ var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).t
   savedLocalReport = report;
   syncFinanceField();
   updateSourceButton();
-  if (!base || !report || preferPublished) {
-    await refreshPublished();
-    if (published || !base || !report) return;
-  }
+  await refreshPublished();
+  if (published || !base || !report) return;
   try {
     await openLocalReport();
   } catch (error) {
@@ -58631,11 +58623,6 @@ $2("report-source").onclick = async () => {
   try {
     if (published) await openLocalReport();
     else await refreshPublished();
-    preferPublished = Boolean(published);
-    try {
-      localStorage.setItem(sourceKey, preferPublished ? "publicado" : "local");
-    } catch {
-    }
     updateSourceButton();
   } catch (error) {
     alertUser("N\xE3o foi poss\xEDvel mudar o relat\xF3rio exibido. " + error.message, true);
