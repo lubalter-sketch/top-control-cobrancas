@@ -58427,8 +58427,8 @@ function configurePublishedWeekly(el, currency2) {
     ["increase", "Acr\xE9scimos"]
   ];
   function show(periods) {
-    const history = el("weekly-received-rows");
-    history.replaceChildren();
+    const history2 = el("weekly-received-rows");
+    history2.replaceChildren();
     before.replaceChildren();
     after.replaceChildren();
     el("weekly-details").hidden = true;
@@ -58466,7 +58466,7 @@ function configurePublishedWeekly(el, currency2) {
     periods.forEach((period, index2) => {
       before.add(new Option(period.from, String(index2)));
       after.add(new Option(period.to, String(index2)));
-      const row = history.insertRow();
+      const row = history2.insertRow();
       const button = document.createElement("button");
       button.type = "button";
       button.className = "plain";
@@ -58505,13 +58505,15 @@ var activeReport;
 var selected;
 var published;
 var financeCode = "";
+var googleAccess = { enabled: false, authenticated: false };
 try {
   financeCode = sessionStorage.getItem("top-control-finance-code") ?? "";
 } catch {
 }
 function syncFinanceField() {
   const canUpdate = Boolean(activeReport && !published || $2("report").files.length);
-  $2("finance-code-label").hidden = !canUpdate || Boolean(financeCode);
+  $2("finance-code-label").hidden = googleAccess.enabled || !canUpdate || Boolean(financeCode);
+  $2("finance-google").hidden = !googleAccess.enabled || googleAccess.authenticated;
   $2("report").required = !(activeReport && !published);
 }
 $2("report").addEventListener("change", syncFinanceField);
@@ -58581,7 +58583,8 @@ function restoreView() {
     return {};
   }
 }
-var ready = Promise.all([restoreBase(), weekly.restore()]).then(async ([, report]) => {
+var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).then(async ([, report]) => {
+  syncFinanceField();
   corrections.renderShortcut(weekly.savedReports());
   if (!base || !report) return refreshPublished();
   const view = restoreView();
@@ -58627,7 +58630,12 @@ $2("import").onsubmit = async (event) => {
   const reportFile = $2("report").files[0];
   if (!newFile && !base || !reportFile && (!activeReport || published)) return;
   const code2 = financeCode || $2("finance-code").value.trim();
-  if (!code2) {
+  if (googleAccess.enabled && !googleAccess.authenticated) {
+    alertUser("Entre com Google para atualizar o relat\xF3rio.", true);
+    $2("finance-google").focus();
+    return;
+  }
+  if (!googleAccess.enabled && !code2) {
     syncFinanceField();
     $2("finance-code").focus();
     alertUser("Informe o c\xF3digo do Financeiro para atualizar o relat\xF3rio no link p\xFAblico.", true);
@@ -58803,12 +58811,16 @@ async function publishReport(code2) {
   const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ id, name, amount, count }) => ({ id, name, amount, count }));
   const response = await fetch("/api/consulta", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + code2 },
+    headers: { "Content-Type": "application/json", ...!googleAccess.enabled && { Authorization: "Bearer " + code2 } },
     body: JSON.stringify({ date: activeReport.date, clients, periods, losses: sharedLosses })
   });
   const payload = await response.json();
   if (!response.ok) {
-    if (response.status === 403) {
+    if (response.status === 403 && googleAccess.enabled) {
+      await loadGoogleAccess();
+      syncFinanceField();
+    }
+    if (response.status === 403 && !googleAccess.enabled) {
       financeCode = "";
       try {
         sessionStorage.removeItem("top-control-finance-code");
@@ -58818,11 +58830,13 @@ async function publishReport(code2) {
     }
     throw Error(payload.error);
   }
-  financeCode = code2;
-  $2("finance-code").value = "";
-  try {
-    sessionStorage.setItem("top-control-finance-code", code2);
-  } catch {
+  if (!googleAccess.enabled) {
+    financeCode = code2;
+    $2("finance-code").value = "";
+    try {
+      sessionStorage.setItem("top-control-finance-code", code2);
+    } catch {
+    }
   }
   syncFinanceField();
 }
@@ -58855,6 +58869,21 @@ async function refreshPublished() {
   } catch (error) {
     alertUser("N\xE3o foi poss\xEDvel carregar o relat\xF3rio publicado. " + error.message, true);
   }
+}
+async function loadGoogleAccess() {
+  try {
+    const response = await fetch("/api/financeiro", { cache: "no-store" });
+    if (response.ok) googleAccess = await response.json();
+  } catch {
+  }
+  const url = new URL(location.href);
+  const access = url.searchParams.get("acesso");
+  if (!access) return;
+  url.searchParams.delete("acesso");
+  history.replaceState(null, "", url);
+  if (access === "negado") alertUser("Esta conta Google pode consultar, mas n\xE3o pode atualizar o relat\xF3rio.", true);
+  else if (access === "erro") alertUser("N\xE3o foi poss\xEDvel confirmar o acesso com Google.", true);
+  else if (googleAccess.authenticated) alertUser("Acesso confirmado. Voc\xEA pode atualizar as cobran\xE7as.");
 }
 /*! Bundled license information:
 

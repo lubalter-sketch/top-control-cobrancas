@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { get, put } from '@vercel/blob';
+import { configured, canPublish } from '../server/finance-auth.mjs';
 
 const filename = 'relatorio-publicado.json';
 const hash = value => createHash('sha256').update(value).digest();
@@ -18,9 +19,10 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).end();
     const code = process.env.TOP_CONTROL_PUBLISH_CODE;
     const supplied = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-    if (!code || !supplied || !timingSafeEqual(hash(code),hash(supplied))) {
-      return res.status(403).json({error:'Código de publicação inválido.'});
-    }
+    const authorized=configured() ? canPublish(req) : code && supplied && timingSafeEqual(hash(code),hash(supplied));
+    if (!authorized) return res.status(403).json({error:configured()
+      ? 'Entre com a conta Google autorizada para atualizar.'
+      : 'Código de publicação inválido.'});
 
     const data = req.body;
     if (!data || !/^\d{2}\/\d{2}\/\d{4}$/.test(data.date) ||

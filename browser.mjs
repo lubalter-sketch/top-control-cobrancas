@@ -24,11 +24,13 @@ let activeReport;
 let selected;
 let published;
 let financeCode='';
+let googleAccess={enabled:false,authenticated:false};
 try { financeCode=sessionStorage.getItem('top-control-finance-code') ?? ''; } catch { /* Disponível nesta aba. */ }
 
 function syncFinanceField() {
   const canUpdate=Boolean(activeReport && !published || $('report').files.length);
-  $('finance-code-label').hidden=!canUpdate || Boolean(financeCode);
+  $('finance-code-label').hidden=googleAccess.enabled || !canUpdate || Boolean(financeCode);
+  $('finance-google').hidden=!googleAccess.enabled || googleAccess.authenticated;
   $('report').required=!(activeReport && !published);
 }
 $('report').addEventListener('change',syncFinanceField);
@@ -85,7 +87,8 @@ function restoreView() {
   try { return JSON.parse(localStorage.getItem(viewKey)) ?? {}; }
   catch { return {}; }
 }
-const ready=Promise.all([restoreBase(),weekly.restore()]).then(async([,report])=>{
+const ready=Promise.all([restoreBase(),weekly.restore(),loadGoogleAccess()]).then(async([,report])=>{
+  syncFinanceField();
   corrections.renderShortcut(weekly.savedReports());
   if(!base || !report) return refreshPublished();
   const view=restoreView();
@@ -129,7 +132,12 @@ $('import').onsubmit=async event => {
   const reportFile=$('report').files[0];
   if ((!newFile && !base) || (!reportFile && (!activeReport || published))) return;
   const code=financeCode || $('finance-code').value.trim();
-  if (!code) {
+  if (googleAccess.enabled && !googleAccess.authenticated) {
+    alertUser('Entre com Google para atualizar o relatório.',true);
+    $('finance-google').focus();
+    return;
+  }
+  if (!googleAccess.enabled && !code) {
     syncFinanceField();
     $('finance-code').focus();
     alertUser('Informe o código do Financeiro para atualizar o relatório no link público.',true);
@@ -301,21 +309,27 @@ async function publishReport(code) {
   const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({id,name,amount,count})=>({id,name,amount,count}));
   const response=await fetch('/api/consulta',{
     method:'POST',
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},
+    headers:{'Content-Type':'application/json',...(!googleAccess.enabled && {Authorization:'Bearer '+code})},
     body:JSON.stringify({date:activeReport.date,clients,periods,losses:sharedLosses}),
   });
   const payload=await response.json();
   if (!response.ok) {
-    if (response.status===403) {
+    if (response.status===403 && googleAccess.enabled) {
+      await loadGoogleAccess();
+      syncFinanceField();
+    }
+    if (response.status===403 && !googleAccess.enabled) {
       financeCode='';
       try { sessionStorage.removeItem('top-control-finance-code'); } catch { /* Código em memória. */ }
       syncFinanceField();
     }
     throw Error(payload.error);
   }
-  financeCode=code;
-  $('finance-code').value='';
-  try { sessionStorage.setItem('top-control-finance-code',code); } catch { /* Código em memória. */ }
+  if (!googleAccess.enabled) {
+    financeCode=code;
+    $('finance-code').value='';
+    try { sessionStorage.setItem('top-control-finance-code',code); } catch { /* Código em memória. */ }
+  }
   syncFinanceField();
 }
 
@@ -352,4 +366,19 @@ async function refreshPublished() {
   } catch (error) {
     alertUser('Não foi possível carregar o relatório publicado. '+error.message,true);
   }
+}
+
+async function loadGoogleAccess() {
+  try {
+    const response=await fetch('/api/financeiro',{cache:'no-store'});
+    if (response.ok) googleAccess=await response.json();
+  } catch { /* A consulta dos relatórios continua disponível. */ }
+  const url=new URL(location.href);
+  const access=url.searchParams.get('acesso');
+  if (!access) return;
+  url.searchParams.delete('acesso');
+  history.replaceState(null,'',url);
+  if (access==='negado') alertUser('Esta conta Google pode consultar, mas não pode atualizar o relatório.',true);
+  else if (access==='erro') alertUser('Não foi possível confirmar o acesso com Google.',true);
+  else if (googleAccess.authenticated) alertUser('Acesso confirmado. Você pode atualizar as cobranças.');
 }
