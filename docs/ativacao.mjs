@@ -14,6 +14,6 @@ try {
   }
 }
 if (enabled) {
-  await import('./app.mjs?v=pdf-grupos');
+  await import('./app.mjs?v=saudacao');
   document.querySelector('main').removeAttribute('data-inativo');
 }

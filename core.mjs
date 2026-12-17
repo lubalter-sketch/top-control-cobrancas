@@ -147,7 +147,7 @@ export function reconcile(workbook, report, baseIds) {
     const entries = [...client.titles].sort((a,b) => isoDate(a.due).localeCompare(isoDate(b.due))).map(t =>
       '• Vencimento '+t.due+' | competência '+t.month+' | '+currency(t.value)
     ).join('\n');
-    const message = 'Olá, equipe da '+client.name+'! Tudo bem?\n\nAqui é do financeiro da Top Control. Identificamos os seguintes títulos vencidos em aberto:\n\n'
+    const message = 'Olá, '+client.name+'! Tudo bem?\n\nAqui é do financeiro da Top Control. Identificamos os seguintes títulos vencidos em aberto:\n\n'
       +entries+'\n\nTotal em aberto: '+currency(total)+'.\n\nSe o pagamento já foi realizado, por favor nos encaminhe o comprovante para conferência. '
       +'Se precisar da segunda via ou tiver alguma dúvida, estamos à disposição.\n\nFinanceiro | Top Control';
     return {...client,group,total,email,message};
