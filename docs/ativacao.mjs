@@ -14,6 +14,6 @@ try {
   }
 }
 if (enabled) {
-  await import('./app.mjs?v=pdf-compacto');
+  await import('./app.mjs?v=grupos-no-final');
   document.querySelector('main').removeAttribute('data-inativo');
 }

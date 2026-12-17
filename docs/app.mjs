@@ -58311,7 +58311,7 @@ function createReportPdf(report) {
   }
   return doc;
 }
-function renderReport({ date, group, clients, isLoss, currency: currency2, metrics, groupFor }, scale) {
+function renderReport({ date, group, clients, isLoss, currency: currency2, metrics, groupFor, lastGroups = [] }, scale) {
   const doc = new E({ unit: "mm", format: "a4" });
   const title = isLoss ? "Relat\xF3rio de perdas" : "Relat\xF3rio de cobran\xE7as";
   const titles = clients.reduce((count, c4) => count + (isLoss ? c4.count : c4.titles.length), 0);
@@ -58371,7 +58371,12 @@ function renderReport({ date, group, clients, isLoss, currency: currency2, metri
     doc.setFont("helvetica", "normal");
     y3 += bandHeight;
   }
-  const orderedSections = [...sections].sort(([a3], [b2]) => a3.localeCompare(b2, "pt-BR"));
+  const firstGroups = ["Mensal", "Pend\xEAncias antigas"];
+  const rank2 = (name) => {
+    const index2 = firstGroups.indexOf(name);
+    return index2 >= 0 ? index2 : lastGroups.includes(name) ? 3 : 2;
+  };
+  const orderedSections = [...sections].sort(([a3], [b2]) => rank2(a3) - rank2(b2) || a3.localeCompare(b2, "pt-BR"));
   for (const [name, members] of orderedSections) {
     const subtotal = members.reduce((sum, client) => sum + client.total, 0);
     for (const [i3, client] of members.entries()) {
@@ -58716,7 +58721,7 @@ $2("download-pdf").onclick = () => {
       delinquent: clients.filter((client) => activeIds.has(client.id)).length,
       periods: weekly.reportHistory(activeReport, (report) => ({ ...report, clients: report.clients.filter((client) => belongs(client.id)) }))
     };
-    const pdf = createReportPdf({ date: activeReport.date, group: group || "Todos", clients, isLoss: viewingLosses, currency, metrics, groupFor: group ? null : billingGroup });
+    const pdf = createReportPdf({ date: activeReport.date, group: group || "Todos", clients, isLoss: viewingLosses, currency, metrics, groupFor: group ? null : billingGroup, lastGroups: [...new Set(companyGroups.values())] });
     const fileGroup = (group || "todos").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
     pdf.save("Top_Control_" + fileGroup + "_" + activeReport.date.replaceAll("/", "-") + ".pdf");
   } catch (error) {

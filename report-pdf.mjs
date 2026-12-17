@@ -10,7 +10,7 @@ export function createReportPdf(report) {
   return doc;
 }
 
-function renderReport({date, group, clients, isLoss, currency, metrics, groupFor},scale) {
+function renderReport({date, group, clients, isLoss, currency, metrics, groupFor, lastGroups=[]},scale) {
   const doc=new jsPDF({unit:'mm',format:'a4'});
   const title=isLoss ? 'Relatório de perdas' : 'Relatório de cobranças';
   const titles=clients.reduce((count,c)=>count+(isLoss ? c.count : c.titles.length),0);
@@ -72,7 +72,12 @@ function renderReport({date, group, clients, isLoss, currency, metrics, groupFor
     y+=bandHeight;
   }
 
-  const orderedSections=[...sections].sort(([a],[b])=>a.localeCompare(b,'pt-BR'));
+  const firstGroups=['Mensal','Pendências antigas'];
+  const rank=name=>{
+    const index=firstGroups.indexOf(name);
+    return index>=0 ? index : lastGroups.includes(name) ? 3 : 2;
+  };
+  const orderedSections=[...sections].sort(([a],[b])=>rank(a)-rank(b) || a.localeCompare(b,'pt-BR'));
   for (const [name,members] of orderedSections) {
     const subtotal=members.reduce((sum,client)=>sum+client.total,0);
     for (const [i,client] of members.entries()) {
