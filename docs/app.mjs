@@ -44450,7 +44450,7 @@ function receivedHistory(reports, filter) {
   }
   return periods.reverse();
 }
-function configureWeekly(currency2, filter = (report) => report, renderCorrections) {
+function configureWeekly(currency2, filter = (report) => report) {
   const el = (id) => document.getElementById("weekly" + (id ? "-" + id : ""));
   let reports = [];
   const metrics = [
@@ -44499,7 +44499,6 @@ function configureWeekly(currency2, filter = (report) => report, renderCorrectio
     try {
       const previous = filter(before);
       const { totals, rows } = compareReports(previous, filter(after));
-      const previousClients = new Map(previous.clients.map((client) => [client.id, client]));
       el("note").textContent = "Recebido por compara\xE7\xE3o soma os t\xEDtulos que sa\xEDram da lista e as redu\xE7\xF5es de saldo.";
       for (const [key2, label] of metrics) {
         if (key2 === "increase" && !totals.increase) continue;
@@ -44517,16 +44516,6 @@ function configureWeekly(currency2, filter = (report) => report, renderCorrectio
         const tr = document.createElement("tr");
         const name = document.createElement("td");
         name.textContent = row.name;
-        const previousClient = previousClients.get(row.id);
-        if (renderCorrections && row.received && previousClient) {
-          const details2 = document.createElement("details");
-          const summary2 = document.createElement("summary");
-          summary2.textContent = "Corrigir t\xEDtulo anterior";
-          const entries2 = document.createElement("div");
-          renderCorrections(previous, previousClient, entries2);
-          details2.append(summary2, entries2);
-          name.append(details2);
-        }
         tr.append(name);
         for (const value of [currency2(row.before), currency2(row.received), currency2(row.pending), currency2(row.added), currency2(row.increase)]) {
           const td2 = document.createElement("td");
@@ -58488,7 +58477,7 @@ var corrections = configureCorrections(currency, async () => {
   if (activeReport && base) await showReport(activeReport, base, { resetFilters: false, clientId: selected?.id });
 });
 var filterReport = (report) => corrections.exclude(losses.exclude(report));
-var weekly = configureWeekly(currency, filterReport, corrections.renderClient);
+var weekly = configureWeekly(currency, filterReport);
 var viewKey = "top-control-cobrancas-vista";
 function saveView() {
   try {

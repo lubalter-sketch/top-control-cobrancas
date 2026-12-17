@@ -63,7 +63,7 @@ const corrections=configureCorrections(currency,async()=>{
   if(activeReport && base) await showReport(activeReport,base,{resetFilters:false,clientId:selected?.id});
 });
 const filterReport=report=>corrections.exclude(losses.exclude(report));
-const weekly=configureWeekly(currency,filterReport,corrections.renderClient);
+const weekly=configureWeekly(currency,filterReport);
 const viewKey='top-control-cobrancas-vista';
 function saveView() {
   try {
