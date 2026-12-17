@@ -32,7 +32,10 @@ export default async function handler(req, res) {
       clients:data.clients.map(({id,name,group,total,titles})=>({
         id,name,group,total,titles:titles.map(({due,month,value})=>({due,month,value})),
       })),
-      periods:data.periods.map(({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo})=>({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo})),
+      periods:data.periods.map(({from,to,received,pending,previous,remaining,added,increase,emissionFrom,emissionTo,rows})=>({
+        from,to,received,pending,previous,remaining,added,increase,emissionFrom,emissionTo,
+        rows:rows?.map(({name,before,received,pending,added,increase})=>({name,before,received,pending,added,increase})),
+      })),
       losses:data.losses.map(({id,name,amount,count})=>({id,name,amount,count})),
     };
     await put(filename,JSON.stringify({conteudo,atualizado_em:new Date().toISOString()}),{

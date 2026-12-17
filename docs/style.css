@@ -89,6 +89,4 @@ small, #contact, #placeholder { color: var(--muted); }
 #losses-list td:last-child { text-align: right; }
 
 
-#publish-panel:not(:target):not(:has(#restore-published-label:not([hidden]))) {
-  display: none;
-}
+#finance-code-label[hidden] { display: none; }

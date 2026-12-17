@@ -71,8 +71,8 @@ export function receivedHistory(reports,filter) {
     previous.set(key,{report,index});
     if(!earlier) continue;
     try {
-      const {totals}=compareReports(filter(earlier.report),filter(report));
-      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after,previous:totals.before,remaining:totals.pending,added:totals.added});
+      const {totals,rows}=compareReports(filter(earlier.report),filter(report));
+      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after,previous:totals.before,remaining:totals.pending,added:totals.added,increase:totals.increase,rows:rows.filter(row=>row.received || row.added || row.increase)});
     } catch { /* Relatórios incompatíveis continuam selecionáveis no comparativo. */ }
   }
   return periods.reverse();

@@ -44443,8 +44443,8 @@ function receivedHistory(reports, filter) {
     previous.set(key2, { report, index: index2 });
     if (!earlier) continue;
     try {
-      const { totals } = compareReports(filter(earlier.report), filter(report));
-      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before, remaining: totals.pending, added: totals.added });
+      const { totals, rows } = compareReports(filter(earlier.report), filter(report));
+      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before, remaining: totals.pending, added: totals.added, increase: totals.increase, rows: rows.filter((row) => row.received || row.added || row.increase) });
     } catch {
     }
   }
@@ -58423,7 +58423,8 @@ function configurePublishedWeekly(el, currency2) {
     ["received", "Recebido por compara\xE7\xE3o"],
     ["remaining", "Ainda pendente do anterior"],
     ["added", "Novos atrasos"],
-    ["pending", "Pendente atual"]
+    ["pending", "Pendente atual"],
+    ["increase", "Acr\xE9scimos"]
   ];
   function show(periods) {
     const history = el("weekly-received-rows");
@@ -58441,7 +58442,7 @@ function configurePublishedWeekly(el, currency2) {
       totals.replaceChildren();
       el("weekly-note").textContent = "Recebido por compara\xE7\xE3o soma os t\xEDtulos que sa\xEDram da lista e as redu\xE7\xF5es de saldo.";
       for (const [key2, label] of metrics) {
-        if (!Number.isFinite(period[key2])) continue;
+        if (!Number.isFinite(period[key2]) || key2 === "increase" && !period[key2]) continue;
         const card = document.createElement("div");
         card.className = "weekly-metric";
         const caption = document.createElement("span");
@@ -58451,6 +58452,16 @@ function configurePublishedWeekly(el, currency2) {
         card.append(caption, amount);
         totals.append(card);
       }
+      const differences = el("weekly-clients");
+      differences.replaceChildren();
+      for (const client of period.rows ?? []) {
+        const row = differences.insertRow();
+        row.insertCell().textContent = client.name;
+        for (const amount of [client.before, client.received, client.pending, client.added, client.increase]) {
+          row.insertCell().textContent = currency2(amount);
+        }
+      }
+      el("weekly-details").hidden = !differences.rows.length;
     }
     periods.forEach((period, index2) => {
       before.add(new Option(period.from, String(index2)));
@@ -58493,6 +58504,17 @@ var billingBaseIds = /* @__PURE__ */ new Set();
 var activeReport;
 var selected;
 var published;
+var financeCode = "";
+try {
+  financeCode = sessionStorage.getItem("top-control-finance-code") ?? "";
+} catch {
+}
+function syncFinanceField() {
+  const canUpdate = Boolean(activeReport && !published || $2("report").files.length);
+  $2("finance-code-label").hidden = !canUpdate || Boolean(financeCode);
+  $2("report").required = !(activeReport && !published);
+}
+$2("report").addEventListener("change", syncFinanceField);
 function localBase(mode, bytes) {
   return new Promise((resolve, reject) => {
     const open2 = indexedDB.open("top-control-cobrancas", 1);
@@ -58585,6 +58607,7 @@ $2("clear").onclick = async () => {
     $2("clients").replaceChildren();
     $2("results").hidden = true;
     $2("report").value = "";
+    syncFinanceField();
     $2("base").value = "";
     try {
       localStorage.removeItem(viewKey);
@@ -58602,13 +58625,20 @@ $2("import").onsubmit = async (event) => {
   await ready;
   const newFile = $2("base").files[0];
   const reportFile = $2("report").files[0];
-  if (!newFile && !base || !reportFile) return;
+  if (!newFile && !base || !reportFile && (!activeReport || published)) return;
+  const code2 = financeCode || $2("finance-code").value.trim();
+  if (!code2) {
+    syncFinanceField();
+    $2("finance-code").focus();
+    alertUser("Informe o c\xF3digo do Financeiro para atualizar o relat\xF3rio no link p\xFAblico.", true);
+    return;
+  }
   $2("run").disabled = true;
   $2("clear").disabled = true;
   alertUser("Conferindo os t\xEDtulos do relat\xF3rio\u2026");
   try {
     const baseBytes = newFile ? await newFile.arrayBuffer() : base;
-    const report = await extractPdf(pdfjs, await reportFile.arrayBuffer());
+    const report = reportFile ? await extractPdf(pdfjs, await reportFile.arrayBuffer()) : activeReport;
     await showReport(report, baseBytes);
     activeReport = report;
     saveView();
@@ -58622,13 +58652,13 @@ $2("import").onsubmit = async (event) => {
       $2("base").value = "";
       syncBase();
     }
-    try {
+    if (reportFile) {
       await weekly.record(report);
       corrections.renderShortcut(weekly.savedReports());
-    } catch {
-      alertUser("Relat\xF3rio aberto. O hist\xF3rico semanal n\xE3o p\xF4de ser salvo neste navegador.", true);
+      $2("report").value = "";
     }
-    if (!$2("status").classList.contains("error")) alertUser("Relat\xF3rio atualizado.");
+    await publishReport(code2);
+    alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
   } catch (error) {
     alertUser(error.message + (result ? " O \xFAltimo resultado v\xE1lido continua vis\xEDvel." : ""), true);
   } finally {
@@ -58655,7 +58685,7 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
   $2("edition").textContent = "Relat\xF3rio de " + report.date;
   $2("results").hidden = false;
-  $2("publish-panel").hidden = false;
+  syncFinanceField();
   if (resetFilters) {
     $2("search").value = "";
     $2("group").value = "";
@@ -58761,56 +58791,41 @@ $2("download-pdf").onclick = () => {
     alertUser("N\xE3o foi poss\xEDvel gerar o PDF. " + error.message, true);
   }
 };
-var restorePublished = location.hash === "#restaurar-publicacao";
-if (restorePublished) {
-  $2("publish-panel").hidden = false;
-  $2("publish-panel").open = true;
-  $2("restore-published-label").hidden = false;
-}
-$2("publish-report").onclick = async () => {
-  if (!restorePublished && (!result || !activeReport || published)) return;
-  const code2 = $2("publish-code").value.trim();
-  const status = $2("publish-status");
-  if (!code2) {
-    status.textContent = "Informe o c\xF3digo do Financeiro.";
-    return;
-  }
-  const button = $2("publish-report");
-  button.disabled = true;
-  status.textContent = "Publicando\u2026";
-  try {
-    let snapshot;
-    if (restorePublished) {
-      snapshot = JSON.parse($2("restore-published").value);
-    } else {
-      const date = activeReport.date;
-      const clients = result.map((client) => ({
-        id: client.id,
-        name: client.name,
-        group: billingGroup(client),
-        total: client.total,
-        titles: client.titles.map(({ due, month, value }) => ({ due, month, value }))
-      }));
-      const periods = weekly.reportHistory(activeReport, (report) => report).map(({ from, to, received, pending, previous, remaining, added, emissionFrom, emissionTo }) => ({ from, to, received, pending, previous, remaining, added, emissionFrom, emissionTo }));
-      const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ id, name, amount, count }) => ({ id, name, amount, count }));
-      snapshot = { date, clients, periods, losses: sharedLosses };
+async function publishReport(code2) {
+  const clients = result.map((client) => ({
+    id: client.id,
+    name: client.name,
+    group: billingGroup(client),
+    total: client.total,
+    titles: client.titles.map(({ due, month, value }) => ({ due, month, value }))
+  }));
+  const periods = weekly.reportHistory(activeReport, (report) => report);
+  const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ id, name, amount, count }) => ({ id, name, amount, count }));
+  const response = await fetch("/api/consulta", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + code2 },
+    body: JSON.stringify({ date: activeReport.date, clients, periods, losses: sharedLosses })
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    if (response.status === 403) {
+      financeCode = "";
+      try {
+        sessionStorage.removeItem("top-control-finance-code");
+      } catch {
+      }
+      syncFinanceField();
     }
-    const response = await fetch("/api/consulta", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + code2 },
-      body: JSON.stringify(snapshot)
-    });
-    const payload = await response.json();
-    if (!response.ok) throw Error(payload.error);
-    if (restorePublished) $2("restore-published").value = "";
-    window.dispatchEvent(new Event("reportpublished"));
-    status.textContent = "Relat\xF3rio publicado no endere\xE7o principal.";
-  } catch (error) {
-    status.textContent = "N\xE3o foi poss\xEDvel publicar. " + error.message;
-  } finally {
-    button.disabled = false;
+    throw Error(payload.error);
   }
-};
+  financeCode = code2;
+  $2("finance-code").value = "";
+  try {
+    sessionStorage.setItem("top-control-finance-code", code2);
+  } catch {
+  }
+  syncFinanceField();
+}
 var publicWeekly = configurePublishedWeekly($2, currency);
 function titleLine(title) {
   return "Vencimento " + title.due + " | compet\xEAncia " + title.month + " | " + currency(title.value);

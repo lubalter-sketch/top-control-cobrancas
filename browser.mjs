@@ -23,6 +23,15 @@ let billingBaseIds=new Set();
 let activeReport;
 let selected;
 let published;
+let financeCode='';
+try { financeCode=sessionStorage.getItem('top-control-finance-code') ?? ''; } catch { /* Disponível nesta aba. */ }
+
+function syncFinanceField() {
+  const canUpdate=Boolean(activeReport && !published || $('report').files.length);
+  $('finance-code-label').hidden=!canUpdate || Boolean(financeCode);
+  $('report').required=!(activeReport && !published);
+}
+$('report').addEventListener('change',syncFinanceField);
 
 function localBase(mode, bytes) {
   return new Promise((resolve,reject) => {
@@ -104,6 +113,7 @@ $('clear').onclick=async () => {
     $('clients').replaceChildren();
     $('results').hidden=true;
     $('report').value='';
+    syncFinanceField();
     $('base').value='';
     try {localStorage.removeItem(viewKey);} catch { /* A base já foi removida. */ }
     syncBase();
@@ -117,13 +127,20 @@ $('import').onsubmit=async event => {
   await ready;
   const newFile=$('base').files[0];
   const reportFile=$('report').files[0];
-  if ((!newFile && !base) || !reportFile) return;
+  if ((!newFile && !base) || (!reportFile && (!activeReport || published))) return;
+  const code=financeCode || $('finance-code').value.trim();
+  if (!code) {
+    syncFinanceField();
+    $('finance-code').focus();
+    alertUser('Informe o código do Financeiro para atualizar o relatório no link público.',true);
+    return;
+  }
   $('run').disabled=true;
   $('clear').disabled=true;
   alertUser('Conferindo os títulos do relatório…');
   try {
     const baseBytes=newFile ? await newFile.arrayBuffer() : base;
-    const report=await extractPdf(pdfjs,await reportFile.arrayBuffer());
+    const report=reportFile ? await extractPdf(pdfjs,await reportFile.arrayBuffer()) : activeReport;
     await showReport(report,baseBytes);
     activeReport=report;
     saveView();
@@ -135,8 +152,13 @@ $('import').onsubmit=async event => {
       $('base').value='';
       syncBase();
     }
-    try { await weekly.record(report); corrections.renderShortcut(weekly.savedReports()); } catch { alertUser('Relatório aberto. O histórico semanal não pôde ser salvo neste navegador.',true); }
-    if (!$('status').classList.contains('error')) alertUser('Relatório atualizado.');
+    if (reportFile) {
+      await weekly.record(report);
+      corrections.renderShortcut(weekly.savedReports());
+      $('report').value='';
+    }
+    await publishReport(code);
+    alertUser('Relatório atualizado no endereço principal.');
   } catch(error) {
     alertUser(error.message+(result ? ' O último resultado válido continua visível.' : ''),true);
   } finally {
@@ -165,7 +187,7 @@ async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={})
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
     $('edition').textContent='Relatório de '+report.date;
     $('results').hidden=false;
-    $('publish-panel').hidden=false;
+    syncFinanceField();
     if(resetFilters) {
       $('search').value='';
       $('group').value='';
@@ -270,54 +292,32 @@ $('download-pdf').onclick=()=>{
 
 
 
-const restorePublished=location.hash==='#restaurar-publicacao';
-if (restorePublished) {
-  $('publish-panel').hidden=false;
-  $('publish-panel').open=true;
-  $('restore-published-label').hidden=false;
-}
-
-$('publish-report').onclick=async()=>{
-  if (!restorePublished && (!result || !activeReport || published)) return;
-  const code=$('publish-code').value.trim();
-  const status=$('publish-status');
-  if (!code) {
-    status.textContent='Informe o código do Financeiro.';
-    return;
-  }
-  const button=$('publish-report');
-  button.disabled=true;
-  status.textContent='Publicando…';
-  try {
-    let snapshot;
-    if (restorePublished) {
-      snapshot=JSON.parse($('restore-published').value);
-    } else {
-      const date=activeReport.date;
-      const clients=result.map(client=>({
-        id:client.id,name:client.name,group:billingGroup(client),total:client.total,
-        titles:client.titles.map(({due,month,value})=>({due,month,value})),
-      }));
-      const periods=weekly.reportHistory(activeReport,report=>report).map(({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo})=>({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo}));
-      const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({id,name,amount,count})=>({id,name,amount,count}));
-      snapshot={date,clients,periods,losses:sharedLosses};
+async function publishReport(code) {
+  const clients=result.map(client=>({
+    id:client.id,name:client.name,group:billingGroup(client),total:client.total,
+    titles:client.titles.map(({due,month,value})=>({due,month,value})),
+  }));
+  const periods=weekly.reportHistory(activeReport,report=>report);
+  const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({id,name,amount,count})=>({id,name,amount,count}));
+  const response=await fetch('/api/consulta',{
+    method:'POST',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},
+    body:JSON.stringify({date:activeReport.date,clients,periods,losses:sharedLosses}),
+  });
+  const payload=await response.json();
+  if (!response.ok) {
+    if (response.status===403) {
+      financeCode='';
+      try { sessionStorage.removeItem('top-control-finance-code'); } catch { /* Código em memória. */ }
+      syncFinanceField();
     }
-    const response=await fetch('/api/consulta',{
-      method:'POST',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},
-      body:JSON.stringify(snapshot),
-    });
-    const payload=await response.json();
-    if (!response.ok) throw Error(payload.error);
-    if (restorePublished) $('restore-published').value='';
-    window.dispatchEvent(new Event('reportpublished'));
-    status.textContent='Relatório publicado no endereço principal.';
-  } catch (error) {
-    status.textContent='Não foi possível publicar. '+error.message;
-  } finally {
-    button.disabled=false;
+    throw Error(payload.error);
   }
-};
+  financeCode=code;
+  $('finance-code').value='';
+  try { sessionStorage.setItem('top-control-finance-code',code); } catch { /* Código em memória. */ }
+  syncFinanceField();
+}
 
 const publicWeekly=configurePublishedWeekly($,currency);
 

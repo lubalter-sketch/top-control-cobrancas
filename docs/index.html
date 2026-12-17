@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Cobranças | Top Control</title>
-<link rel="stylesheet" href="./style.css?v=publicacao-direta">
+<link rel="stylesheet" href="./style.css?v=atualizacao-publica">
 </head>
 <body><main>
 <header class="masthead">
@@ -19,20 +19,13 @@
 <form id="import">
 <label>Faturamento (.xlsx)<input id="base" type="file" accept=".xlsx"><small id="base-note">Selecione na primeira importação.</small></label>
 <label>Contas a receber (.pdf)<input id="report" type="file" accept=".pdf" required></label>
+<label id="finance-code-label" hidden>Código do Financeiro<input id="finance-code" type="password" autocomplete="off"></label>
 <button id="run">Atualizar cobranças</button>
 </form>
 <p><small><strong>Arquivos para importar:</strong> planilha de faturamento do mês (.xlsx) e relatório do Domínio (.pdf).<br>
 <strong>Domínio:</strong> Relatórios → Contas a Receber → Relação. Marque <strong>Somente abertos</strong> e use o período de vencimento de <strong>01/01/2023 até a data atual</strong>.<br>
 <strong>Para testar o comparativo:</strong> importe primeiro o PDF antigo e depois o atualizado. Mantenha a data inicial e o filtro iguais nos dois.</small></p>
 <p class="status" id="status" role="status"></p>
-<details id="publish-panel" hidden>
-<summary>Publicar para consulta</summary>
-<label>Código do Financeiro<input id="publish-code" type="password" autocomplete="off"></label>
-<button id="publish-report" type="button">Publicar relatório</button>
-<p id="publish-status" role="status"></p>
-<label id="restore-published-label" hidden>Relatório publicado para restaurar<textarea id="restore-published"></textarea></label>
-</details>
-
 <button type="button" class="plain" id="clear" hidden>Remover base deste navegador</button>
 </section>
 <section class="card" id="correction-shortcut" hidden></section>
@@ -82,7 +75,7 @@
 <div id="losses-list" class="weekly-scroll"></div>
 </details>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=painel-compartilhado"></script></body></html>
+</main><script type="module" src="./app.mjs?v=atualizacao-publica"></script></body></html>
 
 
 

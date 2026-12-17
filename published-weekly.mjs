@@ -9,6 +9,7 @@ export function configurePublishedWeekly(el,currency) {
     ['remaining','Ainda pendente do anterior'],
     ['added','Novos atrasos'],
     ['pending','Pendente atual'],
+    ['increase','Acréscimos'],
   ];
 
   function show(periods) {
@@ -28,7 +29,7 @@ export function configurePublishedWeekly(el,currency) {
       totals.replaceChildren();
       el('weekly-note').textContent='Recebido por comparação soma os títulos que saíram da lista e as reduções de saldo.';
       for (const [key,label] of metrics) {
-        if (!Number.isFinite(period[key])) continue;
+        if (!Number.isFinite(period[key]) || key==='increase' && !period[key]) continue;
         const card=document.createElement('div');
         card.className='weekly-metric';
         const caption=document.createElement('span');
@@ -38,6 +39,17 @@ export function configurePublishedWeekly(el,currency) {
         card.append(caption,amount);
         totals.append(card);
       }
+      const differences=el('weekly-clients');
+      differences.replaceChildren();
+      for (const client of period.rows ?? []) {
+        const row=differences.insertRow();
+        row.insertCell().textContent=client.name;
+        for (const amount of [client.before,client.received,client.pending,client.added,client.increase]) {
+          row.insertCell().textContent=currency(amount);
+        }
+      }
+      el('weekly-details').hidden=!differences.rows.length;
+
     }
 
     periods.forEach((period,index)=>{
