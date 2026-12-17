@@ -155,6 +155,7 @@ async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={})
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
     $('edition').textContent='Relatório de '+report.date;
     $('results').hidden=false;
+    $('publish-panel').hidden=false;
     if(resetFilters) {
       $('search').value='';
       $('group').value='';
@@ -250,3 +251,52 @@ $('download-pdf').onclick=()=>{
 
 
 
+
+const restorePublished=location.hash==='#restaurar-publicacao';
+if (restorePublished) {
+  $('publish-panel').hidden=false;
+  $('publish-panel').open=true;
+  $('restore-published-label').hidden=false;
+}
+
+$('publish-report').onclick=async()=>{
+  if (!restorePublished && (!result || !activeReport)) return;
+  const code=$('publish-code').value.trim();
+  const status=$('publish-status');
+  if (!code) {
+    status.textContent='Informe o código do Financeiro.';
+    return;
+  }
+  const button=$('publish-report');
+  button.disabled=true;
+  status.textContent='Publicando…';
+  try {
+    let snapshot;
+    if (restorePublished) {
+      snapshot=JSON.parse($('restore-published').value);
+    } else {
+      const date=activeReport.date;
+      const clients=result.map(client=>({
+        name:client.name,group:billingGroup(client),total:client.total,
+        titles:client.titles.map(({due,month,value})=>({due,month,value})),
+      }));
+      const periods=weekly.reportHistory(activeReport,report=>report).map(({from,to,received,pending})=>({from,to,received,pending}));
+      const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({name,amount})=>({name,amount}));
+      snapshot={date,clients,periods,losses:sharedLosses};
+    }
+    const response=await fetch('/api/consulta',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},
+      body:JSON.stringify(snapshot),
+    });
+    const payload=await response.json();
+    if (!response.ok) throw Error(payload.error);
+    if (restorePublished) $('restore-published').value='';
+    window.dispatchEvent(new Event('reportpublished'));
+    status.textContent='Relatório publicado no endereço principal.';
+  } catch (error) {
+    status.textContent='Não foi possível publicar. '+error.message;
+  } finally {
+    button.disabled=false;
+  }
+};

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Cobranças | Top Control</title>
@@ -13,6 +14,10 @@
 <div class="brand"><img src="./top-control.webp" alt="Top Control · Contabilidade &amp; Consultoria" width="1920" height="1080"></div>
 <h1>Cobranças</h1>
 </header>
+<section id="consulta-publica" hidden aria-label="Relatório publicado">
+<p class="card" id="consulta-status" role="status"></p>
+<div id="consulta-resultados"></div>
+</section>
 <section class="card import-card" aria-labelledby="import-title">
 <h2 id="import-title">Importar relatório</h2>
 <form id="import">
@@ -24,6 +29,14 @@
 <strong>Domínio:</strong> Relatórios → Contas a Receber → Relação. Marque <strong>Somente abertos</strong> e use o período de vencimento de <strong>01/01/2023 até a data atual</strong>.<br>
 <strong>Para testar o comparativo:</strong> importe primeiro o PDF antigo e depois o atualizado. Mantenha a data inicial e o filtro iguais nos dois.</small></p>
 <p class="status" id="status" role="status"></p>
+<details id="publish-panel" hidden>
+<summary>Publicar para consulta</summary>
+<label>Código do Financeiro<input id="publish-code" type="password" autocomplete="off"></label>
+<button id="publish-report" type="button">Publicar relatório</button>
+<p id="publish-status" role="status"></p>
+<label id="restore-published-label" hidden>Relatório publicado para restaurar<textarea id="restore-published"></textarea></label>
+</details>
+
 <button type="button" class="plain" id="clear" hidden>Remover base deste navegador</button>
 </section>
 <section class="card" id="correction-shortcut" hidden></section>
@@ -73,7 +86,7 @@
 <div id="losses-list" class="weekly-scroll"></div>
 </details>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=sem-correcoes-no-comparativo"></script></body></html>
+</main><script type="module" src="./app.mjs?v=consulta-publica"></script><script type="module" src="./consulta.mjs?v=publica"></script></body></html>
 
 
 
