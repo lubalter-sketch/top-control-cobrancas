@@ -44359,7 +44359,7 @@ function reconcile(workbook, report) {
       row.getCell(statusColumns[3]).numFmt = "dd/mm/yyyy";
     }
     const entries2 = [...client.titles].sort((a3, b2) => isoDate(a3.due).localeCompare(isoDate(b2.due))).map(
-      (t3) => "\u2022 Vencimento " + t3.due + " | compet\xEAncia " + t3.month
+      (t3) => "\u2022 Vencimento " + t3.due + " | compet\xEAncia " + t3.month + " | " + currency(t3.value)
     ).join("\n");
     const message = "Ol\xE1, equipe da " + client.name + "! Tudo bem?\n\nAqui \xE9 do financeiro da Top Control. Identificamos os seguintes t\xEDtulos vencidos em aberto:\n\n" + entries2 + "\n\nTotal em aberto: " + currency(total) + ".\n\nSe o pagamento j\xE1 foi realizado, por favor nos encaminhe o comprovante para confer\xEAncia. Se precisar da segunda via ou tiver alguma d\xFAvida, estamos \xE0 disposi\xE7\xE3o.\n\nFinanceiro | Top Control";
     return { ...client, group, total, email, message };

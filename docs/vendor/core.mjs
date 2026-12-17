@@ -144,7 +144,7 @@ export function reconcile(workbook, report) {
       row.getCell(statusColumns[3]).numFmt = 'dd/mm/yyyy';
     }
     const entries = [...client.titles].sort((a,b) => isoDate(a.due).localeCompare(isoDate(b.due))).map(t =>
-      '• Vencimento '+t.due+' | competência '+t.month
+      '• Vencimento '+t.due+' | competência '+t.month+' | '+currency(t.value)
     ).join('\n');
     const message = 'Olá, equipe da '+client.name+'! Tudo bem?\n\nAqui é do financeiro da Top Control. Identificamos os seguintes títulos vencidos em aberto:\n\n'
       +entries+'\n\nTotal em aberto: '+currency(total)+'.\n\nSe o pagamento já foi realizado, por favor nos encaminhe o comprovante para conferência. '
@@ -152,6 +152,7 @@ export function reconcile(workbook, report) {
     return {...client,group,total,email,message};
   }).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
 }
+
 
 
 
