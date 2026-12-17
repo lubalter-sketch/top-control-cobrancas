@@ -87,7 +87,10 @@ function restoreView() {
   try { return JSON.parse(localStorage.getItem(viewKey)) ?? {}; }
   catch { return {}; }
 }
+const sourceKey='top-control-fonte-relatorio';
 let savedLocalReport;
+let preferPublished=false;
+try { preferPublished=localStorage.getItem(sourceKey)==='publicado'; } catch { /* Opção disponível nesta aba. */ }
 
 function updateSourceButton() {
   $('report-source').hidden=!(base && savedLocalReport);
@@ -108,8 +111,10 @@ const ready=Promise.all([restoreBase(),weekly.restore(),loadGoogleAccess()]).the
   savedLocalReport=report;
   syncFinanceField();
   updateSourceButton();
-  await refreshPublished();
-  if (published || !base || !report) return;
+  if (!base || !report || preferPublished) {
+    await refreshPublished();
+    if (published || !base || !report) return;
+  }
   try { await openLocalReport(); }
   catch(error) { alertUser('Não foi possível reabrir o último relatório. '+error.message,true); }
 });
@@ -119,6 +124,8 @@ $('report-source').onclick=async()=>{
   try {
     if (published) await openLocalReport();
     else await refreshPublished();
+    preferPublished=Boolean(published);
+    try { localStorage.setItem(sourceKey,preferPublished ? 'publicado' : 'local'); } catch { /* Opção disponível nesta aba. */ }
     updateSourceButton();
   } catch(error) {
     alertUser('Não foi possível mudar o relatório exibido. '+error.message,true);
