@@ -32,6 +32,10 @@
 <p id="weekly-note" role="status"></p>
 <div id="weekly-totals" class="weekly-totals"></div>
 <details id="weekly-details" hidden><summary>Ver diferenças por cliente</summary><div class="weekly-scroll"><table><thead><tr><th>Cliente</th><th>Saldo anterior</th><th>Recebido por comparação</th><th>Ainda pendente</th><th>Novos atrasos</th><th>Acréscimos</th></tr></thead><tbody id="weekly-clients"></tbody></table></div></details>
+<details id="weekly-received-history" hidden>
+<summary>Histórico de recebidos por período</summary>
+<div class="weekly-scroll"><table><thead><tr><th>Datas de corte</th><th>Recebido por comparação</th><th>Saldo pendente no fim</th></tr></thead><tbody id="weekly-received-rows"></tbody></table></div>
+</details>
 </section>
 <section id="results" hidden>
 <div class="card result"><div><h2 id="edition"></h2><p id="summary"></p></div><div class="actions"><button id="download-pdf">Baixar relatório em PDF</button><button id="download" class="plain">Baixar Aba 01 sinalizada</button></div></div>
@@ -68,8 +72,16 @@
 <div id="losses-list" class="weekly-scroll"></div>
 </details>
 <details class="card" id="corrections" hidden><summary><strong>Títulos excluídos por erro</strong></summary><div id="correction-history"></div></details>
+<details class="card">
+<summary><strong>Backup e migração</strong></summary>
+<p><small>Para mudar de endereço, exporte o backup no site antigo e importe no novo. O arquivo contém dados de cobrança. Guarde-o em local restrito.</small></p>
+<button type="button" id="export-backup">Exportar backup</button>
+<label>Arquivo de backup (.json)<input id="import-backup" type="file" accept=".json,application/json"></label>
+<p id="backup-status" class="status" role="status"></p>
+</details>
 <noscript>Ative o JavaScript para importar os arquivos.</noscript>
-</main><script type="module" src="./app.mjs?v=titulos-visiveis"></script></body></html>
+</main><script type="module" src="./app.mjs?v=backup-recebidos"></script></body></html>
+
 
 
 

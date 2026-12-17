@@ -61,6 +61,23 @@ function historyOperation(write, report) {
   });
 }
 
+export function receivedHistory(reports,filter) {
+  const previous=new Map();
+  const periods=[];
+  for(const [index,report] of reports.entries()) {
+    if(!report.scope) continue;
+    const key=series(report);
+    const earlier=previous.get(key);
+    previous.set(key,{report,index});
+    if(!earlier) continue;
+    try {
+      const {totals}=compareReports(filter(earlier.report),filter(report));
+      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after});
+    } catch { /* Relatórios incompatíveis continuam selecionáveis no comparativo. */ }
+  }
+  return periods.reverse();
+}
+
 export function configureWeekly(currency,filter = report => report) {
   const el=id=>document.getElementById('weekly'+(id ? '-'+id : ''));
   let reports=[];
@@ -72,6 +89,29 @@ export function configureWeekly(currency,filter = report => report) {
     ['increase','Acréscimos no saldo'],
     ['after','Pendente atual'],
   ];
+
+  function renderHistory() {
+    const body=el('received-rows');
+    body.replaceChildren();
+    const periods=receivedHistory(reports,filter);
+    el('received-history').hidden=!periods.length;
+    for(const period of periods) {
+      const row=body.insertRow();
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='plain';
+      button.textContent=cutoff(reports[period.before])+' → '+cutoff(reports[period.after]);
+      button.onclick=()=>{
+        el('before').value=String(period.before);
+        el('after').value=String(period.after);
+        render();
+        el('before').focus();
+      };
+      row.insertCell().append(button);
+      row.insertCell().textContent=currency(period.received);
+      row.insertCell().textContent=currency(period.pending);
+    }
+  }
 
   function render() {
     const summary=el('totals');
@@ -135,13 +175,14 @@ export function configureWeekly(currency,filter = report => report) {
     const previous=reports.findLastIndex(report=>chronology(report,latest)<0 && series(report)===series(latest));
     el('before').value=previous<0 ? '' : String(previous);
     render();
+    renderHistory();
     if(previous<0 && reports.length>1) el('note').textContent='Selecione dois relatórios da mesma empresa e com a mesma data inicial de vencimento.';
   }
 
   el('before').onchange=render;
   el('after').onchange=render;
   return {
-    refresh: render,
+    refresh() { render(); renderHistory(); },
     async restore() {
       try {
         const saved=await historyOperation(false);
@@ -153,6 +194,7 @@ export function configureWeekly(currency,filter = report => report) {
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 
 
 
