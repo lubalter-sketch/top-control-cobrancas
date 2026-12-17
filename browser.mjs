@@ -155,7 +155,6 @@ async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={})
       +' títulos vencidos · '+currency(clients.reduce((sum,c)=>sum+c.total,0));
     $('edition').textContent='Relatório de '+report.date;
     $('results').hidden=false;
-    $('publish-panel').hidden=false;
     if(resetFilters) {
       $('search').value='';
       $('group').value='';
@@ -251,41 +250,3 @@ $('download-pdf').onclick=()=>{
 
 
 
-
-$('publish-report').onclick=async()=>{
-  if (!result || !activeReport) return;
-  const code=$('publish-code').value.trim();
-  const status=$('publish-status');
-  if (!code) {
-    status.textContent='Informe o código do Financeiro.';
-    return;
-  }
-  const button=$('publish-report');
-  button.disabled=true;
-  status.textContent='Publicando…';
-  try {
-    const date=activeReport.date;
-    const clients=result.map(client=>({
-      name:client.name,group:billingGroup(client),total:client.total,
-      titles:client.titles.map(({due,month,value})=>({due,month,value})),
-    }));
-    const periods=weekly.reportHistory(activeReport,report=>report).map(({from,to,received,pending})=>({from,to,received,pending}));
-    const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({name,amount})=>({name,amount}));
-    const response=await fetch('/api/consulta',{
-      method:'POST',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},
-      body:JSON.stringify({date,clients,periods,losses:sharedLosses}),
-    });
-    const payload=await response.json();
-    if (!response.ok) throw Error(payload.error);
-    const link=new URL('./consulta.html',location.href);
-    link.hash=payload.readCode;
-    $('consultation-link').value=link.href;
-    $('consultation-link-label').hidden=false;
-    status.textContent='Relatório publicado. Use o mesmo link nas próximas atualizações.';
-  } catch (error) {
-    status.textContent='Não foi possível publicar. '+error.message;
-  } finally {
-    button.disabled=false;
-  }
-};

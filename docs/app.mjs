@@ -58580,7 +58580,6 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
   $2("edition").textContent = "Relat\xF3rio de " + report.date;
   $2("results").hidden = false;
-  $2("publish-panel").hidden = false;
   if (resetFilters) {
     $2("search").value = "";
     $2("group").value = "";
@@ -58676,45 +58675,6 @@ $2("download-pdf").onclick = () => {
     pdf.save("Top_Control_" + fileGroup + "_" + activeReport.date.replaceAll("/", "-") + ".pdf");
   } catch (error) {
     alertUser("N\xE3o foi poss\xEDvel gerar o PDF. " + error.message, true);
-  }
-};
-$2("publish-report").onclick = async () => {
-  if (!result || !activeReport) return;
-  const code2 = $2("publish-code").value.trim();
-  const status = $2("publish-status");
-  if (!code2) {
-    status.textContent = "Informe o c\xF3digo do Financeiro.";
-    return;
-  }
-  const button = $2("publish-report");
-  button.disabled = true;
-  status.textContent = "Publicando\u2026";
-  try {
-    const date = activeReport.date;
-    const clients = result.map((client) => ({
-      name: client.name,
-      group: billingGroup(client),
-      total: client.total,
-      titles: client.titles.map(({ due, month, value }) => ({ due, month, value }))
-    }));
-    const periods = weekly.reportHistory(activeReport, (report) => report).map(({ from, to, received, pending }) => ({ from, to, received, pending }));
-    const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ name, amount }) => ({ name, amount }));
-    const response = await fetch("/api/consulta", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + code2 },
-      body: JSON.stringify({ date, clients, periods, losses: sharedLosses })
-    });
-    const payload = await response.json();
-    if (!response.ok) throw Error(payload.error);
-    const link = new URL("./consulta.html", location.href);
-    link.hash = payload.readCode;
-    $2("consultation-link").value = link.href;
-    $2("consultation-link-label").hidden = false;
-    status.textContent = "Relat\xF3rio publicado. Use o mesmo link nas pr\xF3ximas atualiza\xE7\xF5es.";
-  } catch (error) {
-    status.textContent = "N\xE3o foi poss\xEDvel publicar. " + error.message;
-  } finally {
-    button.disabled = false;
   }
 };
 /*! Bundled license information:
