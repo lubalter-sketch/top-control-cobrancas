@@ -23,8 +23,6 @@ export function findCorrection(reports,match) {
 }
 
 export function configureCorrections(currency,onChange) {
-  const history=document.getElementById('correction-history');
-  const container=document.getElementById('corrections');
   const status=document.getElementById('correction-status');
   const titles=document.getElementById('correction-titles');
   let excluded=new Map();
@@ -44,18 +42,6 @@ export function configureCorrections(currency,onChange) {
     parent.append(line);
   }
 
-  function renderHistory() {
-    container.hidden=!excluded.size;
-    history.replaceChildren();
-    for(const [key,entry] of excluded) {
-      row(history,entry.name+' · '+entry.description.replace(/^Boleto [^·]+ · /,''),'Restaurar',async()=>{
-        const next=new Map(excluded);
-        next.delete(key);
-        await save(next,'Título restaurado.');
-      });
-    }
-  }
-
   async function save(next,message) {
     try { localStorage.setItem(storageKey,JSON.stringify([...next])); }
     catch {
@@ -63,7 +49,6 @@ export function configureCorrections(currency,onChange) {
       return;
     }
     excluded=next;
-    renderHistory();
     try {
       await onChange();
       status.textContent=message;
@@ -71,8 +56,6 @@ export function configureCorrections(currency,onChange) {
       status.textContent=message+' Atualize a página para recalcular os saldos.';
     }
   }
-
-  renderHistory();
   return {
     exclude: report=>excludedReport(report,excluded),
     renderShortcut(reports) {
@@ -132,6 +115,7 @@ export function configureCorrections(currency,onChange) {
     }
   };
 }
+
 
 
 

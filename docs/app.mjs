@@ -44624,8 +44624,6 @@ function findCorrection(reports, match) {
   return candidates.size === 1 ? candidates.values().next().value : null;
 }
 function configureCorrections(currency2, onChange) {
-  const history = document.getElementById("correction-history");
-  const container = document.getElementById("corrections");
   const status = document.getElementById("correction-status");
   const titles = document.getElementById("correction-titles");
   let excluded = /* @__PURE__ */ new Map();
@@ -44645,17 +44643,6 @@ function configureCorrections(currency2, onChange) {
     line.append(name, button);
     parent.append(line);
   }
-  function renderHistory() {
-    container.hidden = !excluded.size;
-    history.replaceChildren();
-    for (const [key2, entry] of excluded) {
-      row(history, entry.name + " \xB7 " + entry.description.replace(/^Boleto [^·]+ · /, ""), "Restaurar", async () => {
-        const next = new Map(excluded);
-        next.delete(key2);
-        await save(next, "T\xEDtulo restaurado.");
-      });
-    }
-  }
   async function save(next, message) {
     try {
       localStorage.setItem(storageKey, JSON.stringify([...next]));
@@ -44664,7 +44651,6 @@ function configureCorrections(currency2, onChange) {
       return;
     }
     excluded = next;
-    renderHistory();
     try {
       await onChange();
       status.textContent = message;
@@ -44672,7 +44658,6 @@ function configureCorrections(currency2, onChange) {
       status.textContent = message + " Atualize a p\xE1gina para recalcular os saldos.";
     }
   }
-  renderHistory();
   return {
     exclude: (report) => excludedReport(report, excluded),
     renderShortcut(reports) {
