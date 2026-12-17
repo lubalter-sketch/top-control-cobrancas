@@ -72,7 +72,7 @@ export function receivedHistory(reports,filter) {
     if(!earlier) continue;
     try {
       const {totals}=compareReports(filter(earlier.report),filter(report));
-      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after,previous:totals.before});
+      periods.push({before:earlier.index,after:index,received:totals.received,pending:totals.after,previous:totals.before,remaining:totals.pending,added:totals.added});
     } catch { /* Relatórios incompatíveis continuam selecionáveis no comparativo. */ }
   }
   return periods.reverse();

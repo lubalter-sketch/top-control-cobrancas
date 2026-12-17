@@ -29,11 +29,11 @@ export default async function handler(req, res) {
     }
     const conteudo = {
       date:data.date,
-      clients:data.clients.map(({name,group,total,titles})=>({
-        name,group,total,titles:titles.map(({due,month,value})=>({due,month,value})),
+      clients:data.clients.map(({id,name,group,total,titles})=>({
+        id,name,group,total,titles:titles.map(({due,month,value})=>({due,month,value})),
       })),
-      periods:data.periods.map(({from,to,received,pending})=>({from,to,received,pending})),
-      losses:data.losses.map(({name,amount})=>({name,amount})),
+      periods:data.periods.map(({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo})=>({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo})),
+      losses:data.losses.map(({id,name,amount,count})=>({id,name,amount,count})),
     };
     await put(filename,JSON.stringify({conteudo,atualizado_em:new Date().toISOString()}),{
       access:'private',addRandomSuffix:false,allowOverwrite:true,contentType:'application/json',

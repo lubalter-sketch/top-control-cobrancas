@@ -6,6 +6,7 @@ import { configureWeekly } from './weekly.mjs';
 import { configureCorrections } from './corrections.mjs';
 import { configureLosses } from './losses.mjs';
 import { createReportPdf } from './report-pdf.mjs';
+import { configurePublishedWeekly } from './published-weekly.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -21,6 +22,7 @@ let result;
 let billingBaseIds=new Set();
 let activeReport;
 let selected;
+let published;
 
 function localBase(mode, bytes) {
   return new Promise((resolve,reject) => {
@@ -76,7 +78,7 @@ function restoreView() {
 }
 const ready=Promise.all([restoreBase(),weekly.restore()]).then(async([,report])=>{
   corrections.renderShortcut(weekly.savedReports());
-  if(!base || !report) return;
+  if(!base || !report) return refreshPublished();
   const view=restoreView();
   const group=$('group');
   if([...group.options].some(option=>option.value===view.group)) group.value=view.group;
@@ -105,6 +107,7 @@ $('clear').onclick=async () => {
     $('base').value='';
     try {localStorage.removeItem(viewKey);} catch { /* A base já foi removida. */ }
     syncBase();
+    await refreshPublished();
     alertUser('Base removida deste navegador.');
   } catch {alertUser('Não foi possível apagar a base deste navegador.',true);}
 };
@@ -147,6 +150,13 @@ async function showReport(report,baseBytes,{resetFilters=true,clientId=null}={})
     await nextWorkbook.xlsx.load(baseBytes.slice(0));
     const baseIds=new Set();
     const clients=reconcile(nextWorkbook,filterReport(report),baseIds);
+    if (published) {
+      published=null;
+      publicWeekly.reset();
+      $('weekly').hidden=true;
+      $('losses').hidden=false;
+      $('email').hidden=false;
+    }
     billingBaseIds=baseIds;
     result=clients;
     activeReport=report;
@@ -167,7 +177,7 @@ const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(
 function selectedGroup() {
   const group=$('group').value;
   const viewingLosses=group==='Perdas';
-  const source=viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
+  const source=viewingLosses ? published?.losses ?? losses.list(activeReport?.scope?.cnpj) : result;
   const clients=source.filter(client=>viewingLosses || !group || billingGroup(client)===group);
   return {group,viewingLosses,clients};
 }
@@ -192,7 +202,7 @@ function renderList() {
     const detail=document.createElement('small');
     const category=viewingLosses ? 'Perdas' : billingGroup(client);
     const status=!viewingLosses && companyGroups.has(String(client.id)) && client.group!=='Aba 01' ? ' · '+client.group : '';
-    detail.textContent=client.id+' · '+category+status;
+    detail.textContent=[client.id,category+status].filter(Boolean).join(' · ');
     const value=document.createElement('span');
     value.textContent=currency(viewingLosses ? client.amount : client.total);
     item.append(label,detail,value);
@@ -202,14 +212,22 @@ function renderList() {
   if(!clients.length) list.textContent='Nenhum cliente neste filtro.';
   if(viewingLosses || !clients.includes(selected)) selected=null;
   $('placeholder').textContent=viewingLosses
-    ? 'Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da página.'
+    ? 'Valores cadastrados em Perdas.'
     : 'Selecione um cliente para abrir a cobrança.';
   $('charge').hidden=!selected;
-  corrections.renderClient(activeReport,selected);
+  if (published) {
+    $('correction-titles').replaceChildren(...(selected?.titles ?? []).map(title=>{
+      const line=document.createElement('p');
+      line.textContent=titleLine(title);
+      return line;
+    }));
+  } else {
+    corrections.renderClient(activeReport,selected);
+  }
   $('placeholder').hidden=Boolean(selected);
   if(!selected) return;
   $('client-name').textContent=selected.name;
-  $('contact').textContent=selected.email || 'E-mail não localizado na Aba 01.';
+  $('contact').textContent=published ? '' : selected.email || 'E-mail não localizado na Aba 01.';
   $('message').value=selected.message;
   $('copied').textContent='';
 }
@@ -235,7 +253,7 @@ $('download-pdf').onclick=()=>{
     const belongs=id=>!group || billingGroup({id,group:billingBaseIds.has(id) ? 'Aba 01' : ''})===group;
     const lossIds=new Set(losses.list(activeReport.scope?.cnpj).map(client=>client.id));
     const activeIds=new Set([...billingBaseIds].filter(id=>belongs(id)&&!lossIds.has(id)));
-    const metrics=viewingLosses ? null : {
+    const metrics=viewingLosses || published ? null : {
       base:activeIds.size,
       delinquent:clients.filter(client=>activeIds.has(client.id)).length,
       periods:weekly.reportHistory(activeReport,report=>({...report,clients:report.clients.filter(client=>belongs(client.id))})),
@@ -260,7 +278,7 @@ if (restorePublished) {
 }
 
 $('publish-report').onclick=async()=>{
-  if (!restorePublished && (!result || !activeReport)) return;
+  if (!restorePublished && (!result || !activeReport || published)) return;
   const code=$('publish-code').value.trim();
   const status=$('publish-status');
   if (!code) {
@@ -277,11 +295,11 @@ $('publish-report').onclick=async()=>{
     } else {
       const date=activeReport.date;
       const clients=result.map(client=>({
-        name:client.name,group:billingGroup(client),total:client.total,
+        id:client.id,name:client.name,group:billingGroup(client),total:client.total,
         titles:client.titles.map(({due,month,value})=>({due,month,value})),
       }));
-      const periods=weekly.reportHistory(activeReport,report=>report).map(({from,to,received,pending})=>({from,to,received,pending}));
-      const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({name,amount})=>({name,amount}));
+      const periods=weekly.reportHistory(activeReport,report=>report).map(({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo})=>({from,to,received,pending,previous,remaining,added,emissionFrom,emissionTo}));
+      const sharedLosses=losses.list(activeReport.scope?.cnpj).map(({id,name,amount,count})=>({id,name,amount,count}));
       snapshot={date,clients,periods,losses:sharedLosses};
     }
     const response=await fetch('/api/consulta',{
@@ -300,3 +318,38 @@ $('publish-report').onclick=async()=>{
     button.disabled=false;
   }
 };
+
+const publicWeekly=configurePublishedWeekly($,currency);
+
+function titleLine(title) {
+  return 'Vencimento '+title.due+' | competência '+title.month+' | '+currency(title.value);
+}
+
+async function refreshPublished() {
+  try {
+    const response=await fetch('/api/consulta',{cache:'no-store'});
+    if (response.status===404 || !document.location.hostname.endsWith('.vercel.app') && !response.ok) return;
+    const payload=await response.json();
+    if (!response.ok) throw Error(payload.error);
+    if (activeReport && !published) return;
+    published=payload.conteudo;
+    result=published.clients.map(client=>({
+      ...client,id:client.id ?? '',
+      message:'Olá, equipe da '+client.name+'! Tudo bem?\n\nAqui é do financeiro da Top Control. Identificamos os seguintes títulos vencidos em aberto:\n\n'
+        +client.titles.map(title=>'• '+titleLine(title)).join('\n')
+        +'\n\nTotal em aberto: '+currency(client.total)+'.\n\nSe o pagamento já foi realizado, por favor nos encaminhe o comprovante para conferência.',
+    }));
+    published.losses=published.losses.map(loss=>({...loss,id:loss.id ?? '',count:loss.count ?? 0}));
+    activeReport={date:published.date};
+    $('edition').textContent='Relatório de '+published.date;
+    $('summary').textContent=result.length+' clientes · '+result.reduce((sum,c)=>sum+c.titles.length,0)
+      +' títulos vencidos · '+currency(result.reduce((sum,c)=>sum+c.total,0));
+    $('results').hidden=false;
+    $('email').hidden=true;
+    $('losses').hidden=true;
+    publicWeekly.show(published.periods);
+    renderList();
+  } catch (error) {
+    alertUser('Não foi possível carregar o relatório publicado. '+error.message,true);
+  }
+}

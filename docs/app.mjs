@@ -44444,7 +44444,7 @@ function receivedHistory(reports, filter) {
     if (!earlier) continue;
     try {
       const { totals } = compareReports(filter(earlier.report), filter(report));
-      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before });
+      periods.push({ before: earlier.index, after: index2, received: totals.received, pending: totals.after, previous: totals.before, remaining: totals.pending, added: totals.added });
     } catch {
     }
   }
@@ -58412,6 +58412,72 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2, me
   return doc;
 }
 
+// published-weekly.mjs
+function configurePublishedWeekly(el, currency2) {
+  const before = el("weekly-before");
+  const after = el("weekly-after");
+  const originalBefore = before.onchange;
+  const originalAfter = after.onchange;
+  const metrics = [
+    ["previous", "Pendente anterior"],
+    ["received", "Recebido por compara\xE7\xE3o"],
+    ["remaining", "Ainda pendente do anterior"],
+    ["added", "Novos atrasos"],
+    ["pending", "Pendente atual"]
+  ];
+  function show(periods) {
+    const history = el("weekly-received-rows");
+    history.replaceChildren();
+    before.replaceChildren();
+    after.replaceChildren();
+    el("weekly-details").hidden = true;
+    el("weekly").hidden = !periods.length;
+    el("weekly-received-history").hidden = !periods.length;
+    if (!periods.length) return;
+    function selectPeriod(index2) {
+      before.value = after.value = String(index2);
+      const period = periods[index2];
+      const totals = el("weekly-totals");
+      totals.replaceChildren();
+      el("weekly-note").textContent = "Recebido por compara\xE7\xE3o soma os t\xEDtulos que sa\xEDram da lista e as redu\xE7\xF5es de saldo.";
+      for (const [key2, label] of metrics) {
+        if (!Number.isFinite(period[key2])) continue;
+        const card = document.createElement("div");
+        card.className = "weekly-metric";
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        const amount = document.createElement("strong");
+        amount.textContent = currency2(period[key2]);
+        card.append(caption, amount);
+        totals.append(card);
+      }
+    }
+    periods.forEach((period, index2) => {
+      before.add(new Option(period.from, String(index2)));
+      after.add(new Option(period.to, String(index2)));
+      const row = history.insertRow();
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plain";
+      button.textContent = period.from + " \u2192 " + period.to;
+      button.onclick = () => selectPeriod(index2);
+      row.insertCell().append(button);
+      row.insertCell().textContent = currency2(period.received);
+      row.insertCell().textContent = currency2(period.pending);
+    });
+    before.onchange = () => selectPeriod(Number(before.value));
+    after.onchange = () => selectPeriod(Number(after.value));
+    selectPeriod(0);
+  }
+  return {
+    show,
+    reset() {
+      before.onchange = originalBefore;
+      after.onchange = originalAfter;
+    }
+  };
+}
+
 // browser.mjs
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 var $2 = (id) => document.getElementById(id);
@@ -58426,6 +58492,7 @@ var result;
 var billingBaseIds = /* @__PURE__ */ new Set();
 var activeReport;
 var selected;
+var published;
 function localBase(mode, bytes) {
   return new Promise((resolve, reject) => {
     const open2 = indexedDB.open("top-control-cobrancas", 1);
@@ -58494,7 +58561,7 @@ function restoreView() {
 }
 var ready = Promise.all([restoreBase(), weekly.restore()]).then(async ([, report]) => {
   corrections.renderShortcut(weekly.savedReports());
-  if (!base || !report) return;
+  if (!base || !report) return refreshPublished();
   const view = restoreView();
   const group = $2("group");
   if ([...group.options].some((option) => option.value === view.group)) group.value = view.group;
@@ -58524,6 +58591,7 @@ $2("clear").onclick = async () => {
     } catch {
     }
     syncBase();
+    await refreshPublished();
     alertUser("Base removida deste navegador.");
   } catch {
     alertUser("N\xE3o foi poss\xEDvel apagar a base deste navegador.", true);
@@ -58573,6 +58641,13 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   await nextWorkbook.xlsx.load(baseBytes.slice(0));
   const baseIds = /* @__PURE__ */ new Set();
   const clients = reconcile(nextWorkbook, filterReport(report), baseIds);
+  if (published) {
+    published = null;
+    publicWeekly.reset();
+    $2("weekly").hidden = true;
+    $2("losses").hidden = false;
+    $2("email").hidden = false;
+  }
   billingBaseIds = baseIds;
   result = clients;
   activeReport = report;
@@ -58591,7 +58666,7 @@ var normalize2 = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowe
 function selectedGroup() {
   const group = $2("group").value;
   const viewingLosses = group === "Perdas";
-  const source = viewingLosses ? losses.list(activeReport?.scope?.cnpj) : result;
+  const source = viewingLosses ? published?.losses ?? losses.list(activeReport?.scope?.cnpj) : result;
   const clients = source.filter((client) => viewingLosses || !group || billingGroup(client) === group);
   return { group, viewingLosses, clients };
 }
@@ -58616,7 +58691,7 @@ function renderList() {
     const detail = document.createElement("small");
     const category = viewingLosses ? "Perdas" : billingGroup(client);
     const status = !viewingLosses && companyGroups.has(String(client.id)) && client.group !== "Aba 01" ? " \xB7 " + client.group : "";
-    detail.textContent = client.id + " \xB7 " + category + status;
+    detail.textContent = [client.id, category + status].filter(Boolean).join(" \xB7 ");
     const value = document.createElement("span");
     value.textContent = currency(viewingLosses ? client.amount : client.total);
     item.append(label, detail, value);
@@ -58630,13 +58705,21 @@ function renderList() {
   }
   if (!clients.length) list.textContent = "Nenhum cliente neste filtro.";
   if (viewingLosses || !clients.includes(selected)) selected = null;
-  $2("placeholder").textContent = viewingLosses ? "Valores cadastrados em Perdas. Para gerenciar o cadastro, abra Perdas no final da p\xE1gina." : "Selecione um cliente para abrir a cobran\xE7a.";
+  $2("placeholder").textContent = viewingLosses ? "Valores cadastrados em Perdas." : "Selecione um cliente para abrir a cobran\xE7a.";
   $2("charge").hidden = !selected;
-  corrections.renderClient(activeReport, selected);
+  if (published) {
+    $2("correction-titles").replaceChildren(...(selected?.titles ?? []).map((title) => {
+      const line = document.createElement("p");
+      line.textContent = titleLine(title);
+      return line;
+    }));
+  } else {
+    corrections.renderClient(activeReport, selected);
+  }
   $2("placeholder").hidden = Boolean(selected);
   if (!selected) return;
   $2("client-name").textContent = selected.name;
-  $2("contact").textContent = selected.email || "E-mail n\xE3o localizado na Aba 01.";
+  $2("contact").textContent = published ? "" : selected.email || "E-mail n\xE3o localizado na Aba 01.";
   $2("message").value = selected.message;
   $2("copied").textContent = "";
 }
@@ -58666,7 +58749,7 @@ $2("download-pdf").onclick = () => {
     const belongs = (id) => !group || billingGroup({ id, group: billingBaseIds.has(id) ? "Aba 01" : "" }) === group;
     const lossIds = new Set(losses.list(activeReport.scope?.cnpj).map((client) => client.id));
     const activeIds = new Set([...billingBaseIds].filter((id) => belongs(id) && !lossIds.has(id)));
-    const metrics = viewingLosses ? null : {
+    const metrics = viewingLosses || published ? null : {
       base: activeIds.size,
       delinquent: clients.filter((client) => activeIds.has(client.id)).length,
       periods: weekly.reportHistory(activeReport, (report) => ({ ...report, clients: report.clients.filter((client) => belongs(client.id)) }))
@@ -58685,7 +58768,7 @@ if (restorePublished) {
   $2("restore-published-label").hidden = false;
 }
 $2("publish-report").onclick = async () => {
-  if (!restorePublished && (!result || !activeReport)) return;
+  if (!restorePublished && (!result || !activeReport || published)) return;
   const code2 = $2("publish-code").value.trim();
   const status = $2("publish-status");
   if (!code2) {
@@ -58702,13 +58785,14 @@ $2("publish-report").onclick = async () => {
     } else {
       const date = activeReport.date;
       const clients = result.map((client) => ({
+        id: client.id,
         name: client.name,
         group: billingGroup(client),
         total: client.total,
         titles: client.titles.map(({ due, month, value }) => ({ due, month, value }))
       }));
-      const periods = weekly.reportHistory(activeReport, (report) => report).map(({ from, to, received, pending }) => ({ from, to, received, pending }));
-      const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ name, amount }) => ({ name, amount }));
+      const periods = weekly.reportHistory(activeReport, (report) => report).map(({ from, to, received, pending, previous, remaining, added, emissionFrom, emissionTo }) => ({ from, to, received, pending, previous, remaining, added, emissionFrom, emissionTo }));
+      const sharedLosses = losses.list(activeReport.scope?.cnpj).map(({ id, name, amount, count }) => ({ id, name, amount, count }));
       snapshot = { date, clients, periods, losses: sharedLosses };
     }
     const response = await fetch("/api/consulta", {
@@ -58727,6 +58811,36 @@ $2("publish-report").onclick = async () => {
     button.disabled = false;
   }
 };
+var publicWeekly = configurePublishedWeekly($2, currency);
+function titleLine(title) {
+  return "Vencimento " + title.due + " | compet\xEAncia " + title.month + " | " + currency(title.value);
+}
+async function refreshPublished() {
+  try {
+    const response = await fetch("/api/consulta", { cache: "no-store" });
+    if (response.status === 404 || !document.location.hostname.endsWith(".vercel.app") && !response.ok) return;
+    const payload = await response.json();
+    if (!response.ok) throw Error(payload.error);
+    if (activeReport && !published) return;
+    published = payload.conteudo;
+    result = published.clients.map((client) => ({
+      ...client,
+      id: client.id ?? "",
+      message: "Ol\xE1, equipe da " + client.name + "! Tudo bem?\n\nAqui \xE9 do financeiro da Top Control. Identificamos os seguintes t\xEDtulos vencidos em aberto:\n\n" + client.titles.map((title) => "\u2022 " + titleLine(title)).join("\n") + "\n\nTotal em aberto: " + currency(client.total) + ".\n\nSe o pagamento j\xE1 foi realizado, por favor nos encaminhe o comprovante para confer\xEAncia."
+    }));
+    published.losses = published.losses.map((loss) => ({ ...loss, id: loss.id ?? "", count: loss.count ?? 0 }));
+    activeReport = { date: published.date };
+    $2("edition").textContent = "Relat\xF3rio de " + published.date;
+    $2("summary").textContent = result.length + " clientes \xB7 " + result.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(result.reduce((sum, c4) => sum + c4.total, 0));
+    $2("results").hidden = false;
+    $2("email").hidden = true;
+    $2("losses").hidden = true;
+    publicWeekly.show(published.periods);
+    renderList();
+  } catch (error) {
+    alertUser("N\xE3o foi poss\xEDvel carregar o relat\xF3rio publicado. " + error.message, true);
+  }
+}
 /*! Bundled license information:
 
 exceljs/dist/exceljs.min.js:
