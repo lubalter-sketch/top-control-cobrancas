@@ -63,8 +63,8 @@ export function configureCorrections(currency,onChange) {
   renderHistory();
   return {
     exclude: report=>excludedReport(report,excluded),
-    renderClient(report,client) {
-      titles.replaceChildren();
+    renderClient(report,client,target=titles) {
+      target.replaceChildren();
       if(!report || !client) return;
       const groups=new Map();
       for(const title of client.titles) {
@@ -76,7 +76,7 @@ export function configureCorrections(currency,onChange) {
       for(const [key,title] of groups) {
         const reference='Competência '+title.month;
         const description=reference+' · '+title.due+' · '+currency(title.value);
-        row(titles,description,'Excluir por erro',async()=>{
+        row(target,description,'Excluir por erro',async()=>{
           const next=new Map(excluded);
           next.set(key,{name:client.name,description});
           await save(next,'Título excluído da cobrança e do comparativo.');
@@ -85,4 +85,5 @@ export function configureCorrections(currency,onChange) {
     }
   };
 }
+
 

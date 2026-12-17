@@ -78,7 +78,7 @@ export function receivedHistory(reports,filter) {
   return periods.reverse();
 }
 
-export function configureWeekly(currency,filter = report => report) {
+export function configureWeekly(currency,filter = report => report,renderCorrections) {
   const el=id=>document.getElementById('weekly'+(id ? '-'+id : ''));
   let reports=[];
   const metrics=[
@@ -127,7 +127,9 @@ export function configureWeekly(currency,filter = report => report) {
       return;
     }
     try {
-      const {totals,rows}=compareReports(filter(before),filter(after));
+      const previous=filter(before);
+      const {totals,rows}=compareReports(previous,filter(after));
+      const previousClients=new Map(previous.clients.map(client=>[client.id,client]));
       el('note').textContent='Recebido por comparação soma os títulos que saíram da lista e as reduções de saldo.';
       for(const [key,label] of metrics) {
         if(key==='increase' && !totals.increase) continue;
@@ -143,7 +145,20 @@ export function configureWeekly(currency,filter = report => report) {
       for(const row of rows) {
         if(!row.received && !row.added && !row.increase) continue;
         const tr=document.createElement('tr');
-        for(const value of [row.name,currency(row.before),currency(row.received),currency(row.pending),currency(row.added),currency(row.increase)]) {
+        const name=document.createElement('td');
+        name.textContent=row.name;
+        const previousClient=previousClients.get(row.id);
+        if(renderCorrections && row.received && previousClient) {
+          const details=document.createElement('details');
+          const summary=document.createElement('summary');
+          summary.textContent='Corrigir título anterior';
+          const entries=document.createElement('div');
+          renderCorrections(previous,previousClient,entries);
+          details.append(summary,entries);
+          name.append(details);
+        }
+        tr.append(name);
+        for(const value of [currency(row.before),currency(row.received),currency(row.pending),currency(row.added),currency(row.increase)]) {
           const td=document.createElement('td');
           td.textContent=value;
           tr.append(td);
@@ -201,6 +216,7 @@ export function configureWeekly(currency,filter = report => report) {
     async record(report) {show(await historyOperation(true,report));}
   };
 }
+
 
 
 

@@ -63,7 +63,7 @@ const corrections=configureCorrections(currency,async()=>{
   if(activeReport && base) await showReport(activeReport,base,{resetFilters:false,clientId:selected?.id});
 });
 const filterReport=report=>corrections.exclude(losses.exclude(report));
-const weekly=configureWeekly(currency,filterReport);
+const weekly=configureWeekly(currency,filterReport,corrections.renderClient);
 const viewKey='top-control-cobrancas-vista';
 function saveView() {
   try {
@@ -243,5 +243,6 @@ $('download-pdf').onclick=()=>{
     alertUser('Não foi possível gerar o PDF. '+error.message,true);
   }
 };
+
 
 
