@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 
-export function createReportPdf({date, group, clients, isLoss, currency, metrics}) {
+export function createReportPdf({date, group, clients, isLoss, currency, metrics, groupFor}) {
   const doc=new jsPDF({unit:'mm',format:'a4'});
   const title=isLoss ? 'Relatório de perdas' : 'Relatório de cobranças';
   const titles=clients.reduce((count,c)=>count+(isLoss ? c.count : c.titles.length),0);
@@ -35,23 +35,51 @@ export function createReportPdf({date, group, clients, isLoss, currency, metrics
   }
   let y=header(true);
   if(!clients.length) doc.text('Nenhum cliente neste grupo.',16,y+7);
-  clients.forEach((client,i)=>{
-    const lines=doc.splitTextToSize(client.name,103);
-    const height=Math.max(8,4.2*lines.length+4);
-    if(y+height>276) {
-      doc.addPage();
-      y=header(false);
+  const sections=new Map();
+  if (groupFor) {
+    for (const client of clients) {
+      const name=groupFor(client) || 'Sem grupo';
+      if (!sections.has(name)) sections.set(name,[]);
+      sections.get(name).push(client);
     }
-    if(i%2===1) {
-      doc.setFillColor(249,247,243);
-      doc.rect(13,y,184,height,'F');
+  } else {
+    sections.set('',clients);
+  }
+
+  function sectionHeader(name,subtotal,continuation=false) {
+    doc.setFillColor(247,238,220);
+    doc.rect(13,y,184,8,'F');
+    doc.setFont('helvetica','bold');
+    doc.text(name+(continuation ? ' (continuação)' : ''),16,y+5.4);
+    doc.text('Subtotal: '+currency(subtotal),194,y+5.4,{align:'right'});
+    doc.setFont('helvetica','normal');
+    y+=8;
+  }
+
+  const orderedSections=[...sections].sort(([a],[b])=>a.localeCompare(b,'pt-BR'));
+  for (const [name,members] of orderedSections) {
+    const subtotal=members.reduce((sum,client)=>sum+client.total,0);
+    for (const [i,client] of members.entries()) {
+      const lines=doc.splitTextToSize(client.name,103);
+      const height=Math.max(8,4.2*lines.length+4);
+      const headingHeight=name && i===0 ? 8 : 0;
+      if (y+headingHeight+height>276) {
+        doc.addPage();
+        y=header(false);
+        if (name && i>0) sectionHeader(name,subtotal,true);
+      }
+      if (headingHeight) sectionHeader(name,subtotal);
+      if (i%2===1) {
+        doc.setFillColor(249,247,243);
+        doc.rect(13,y,184,height,'F');
+      }
+      doc.text(String(client.id),16,y+5.4);
+      doc.text(lines,34,y+5.4,{lineHeightFactor:1.19});
+      doc.text(String(isLoss ? client.count : client.titles.length),153,y+5.4,{align:'right'});
+      doc.text(currency(isLoss ? client.amount : client.total),194,y+5.4,{align:'right'});
+      y+=height;
     }
-    doc.text(String(client.id),16,y+5.4);
-    doc.text(lines,34,y+5.4,{lineHeightFactor:1.19});
-    doc.text(String(isLoss ? client.count : client.titles.length),153,y+5.4,{align:'right'});
-    doc.text(currency(isLoss ? client.amount : client.total),194,y+5.4,{align:'right'});
-    y+=height;
-  });
+  }
   if(metrics) {
     const percent=(part,whole)=>whole ? new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:2}).format(part/whole) : '—';
     function historyHeader() {

@@ -1,6 +1,5 @@
 const key='top-control-navegador-principal';
 let enabled=false;
-
 try {
   if (location.hash==='#ativar-navegador') {
     localStorage.setItem(key,'ativo');
@@ -14,8 +13,7 @@ try {
     document.body.append(note);
   }
 }
-
 if (enabled) {
-  await import('./app.mjs?v=painel-original');
+  await import('./app.mjs?v=pdf-grupos');
   document.querySelector('main').removeAttribute('data-inativo');
 }

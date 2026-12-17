@@ -239,7 +239,7 @@ $('download-pdf').onclick=()=>{
       delinquent:clients.filter(client=>activeIds.has(client.id)).length,
       periods:weekly.reportHistory(activeReport,report=>({...report,clients:report.clients.filter(client=>belongs(client.id))})),
     };
-    const pdf=createReportPdf({date:activeReport.date,group:group || 'Todos',clients,isLoss:viewingLosses,currency,metrics});
+    const pdf=createReportPdf({date:activeReport.date,group:group || 'Todos',clients,isLoss:viewingLosses,currency,metrics,groupFor:group ? null : billingGroup});
     const fileGroup=(group || 'todos').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
     pdf.save('Top_Control_'+fileGroup+'_'+activeReport.date.replaceAll('/','-')+'.pdf');
   } catch(error) {

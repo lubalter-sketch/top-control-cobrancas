@@ -58302,7 +58302,7 @@ E.API.PDFObject = (function() {
 })();
 
 // report-pdf.mjs
-function createReportPdf({ date, group, clients, isLoss, currency: currency2, metrics }) {
+function createReportPdf({ date, group, clients, isLoss, currency: currency2, metrics, groupFor }) {
   const doc = new E({ unit: "mm", format: "a4" });
   const title = isLoss ? "Relat\xF3rio de perdas" : "Relat\xF3rio de cobran\xE7as";
   const titles = clients.reduce((count, c4) => count + (isLoss ? c4.count : c4.titles.length), 0);
@@ -58337,23 +58337,49 @@ function createReportPdf({ date, group, clients, isLoss, currency: currency2, me
   }
   let y3 = header(true);
   if (!clients.length) doc.text("Nenhum cliente neste grupo.", 16, y3 + 7);
-  clients.forEach((client, i3) => {
-    const lines = doc.splitTextToSize(client.name, 103);
-    const height = Math.max(8, 4.2 * lines.length + 4);
-    if (y3 + height > 276) {
-      doc.addPage();
-      y3 = header(false);
+  const sections = /* @__PURE__ */ new Map();
+  if (groupFor) {
+    for (const client of clients) {
+      const name = groupFor(client) || "Sem grupo";
+      if (!sections.has(name)) sections.set(name, []);
+      sections.get(name).push(client);
     }
-    if (i3 % 2 === 1) {
-      doc.setFillColor(249, 247, 243);
-      doc.rect(13, y3, 184, height, "F");
+  } else {
+    sections.set("", clients);
+  }
+  function sectionHeader(name, subtotal, continuation = false) {
+    doc.setFillColor(247, 238, 220);
+    doc.rect(13, y3, 184, 8, "F");
+    doc.setFont("helvetica", "bold");
+    doc.text(name + (continuation ? " (continua\xE7\xE3o)" : ""), 16, y3 + 5.4);
+    doc.text("Subtotal: " + currency2(subtotal), 194, y3 + 5.4, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    y3 += 8;
+  }
+  const orderedSections = [...sections].sort(([a3], [b2]) => a3.localeCompare(b2, "pt-BR"));
+  for (const [name, members] of orderedSections) {
+    const subtotal = members.reduce((sum, client) => sum + client.total, 0);
+    for (const [i3, client] of members.entries()) {
+      const lines = doc.splitTextToSize(client.name, 103);
+      const height = Math.max(8, 4.2 * lines.length + 4);
+      const headingHeight = name && i3 === 0 ? 8 : 0;
+      if (y3 + headingHeight + height > 276) {
+        doc.addPage();
+        y3 = header(false);
+        if (name && i3 > 0) sectionHeader(name, subtotal, true);
+      }
+      if (headingHeight) sectionHeader(name, subtotal);
+      if (i3 % 2 === 1) {
+        doc.setFillColor(249, 247, 243);
+        doc.rect(13, y3, 184, height, "F");
+      }
+      doc.text(String(client.id), 16, y3 + 5.4);
+      doc.text(lines, 34, y3 + 5.4, { lineHeightFactor: 1.19 });
+      doc.text(String(isLoss ? client.count : client.titles.length), 153, y3 + 5.4, { align: "right" });
+      doc.text(currency2(isLoss ? client.amount : client.total), 194, y3 + 5.4, { align: "right" });
+      y3 += height;
     }
-    doc.text(String(client.id), 16, y3 + 5.4);
-    doc.text(lines, 34, y3 + 5.4, { lineHeightFactor: 1.19 });
-    doc.text(String(isLoss ? client.count : client.titles.length), 153, y3 + 5.4, { align: "right" });
-    doc.text(currency2(isLoss ? client.amount : client.total), 194, y3 + 5.4, { align: "right" });
-    y3 += height;
-  });
+  }
   if (metrics) {
     let historyHeader = function() {
       doc.addPage();
@@ -58670,7 +58696,7 @@ $2("download-pdf").onclick = () => {
       delinquent: clients.filter((client) => activeIds.has(client.id)).length,
       periods: weekly.reportHistory(activeReport, (report) => ({ ...report, clients: report.clients.filter((client) => belongs(client.id)) }))
     };
-    const pdf = createReportPdf({ date: activeReport.date, group: group || "Todos", clients, isLoss: viewingLosses, currency, metrics });
+    const pdf = createReportPdf({ date: activeReport.date, group: group || "Todos", clients, isLoss: viewingLosses, currency, metrics, groupFor: group ? null : billingGroup });
     const fileGroup = (group || "todos").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
     pdf.save("Top_Control_" + fileGroup + "_" + activeReport.date.replaceAll("/", "-") + ".pdf");
   } catch (error) {
