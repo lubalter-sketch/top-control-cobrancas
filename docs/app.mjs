@@ -44732,15 +44732,19 @@ function configureLosses(currency2, readPdf, onChange) {
     entries2 = new Map(JSON.parse(localStorage.getItem(storageKey2) ?? "[]"));
   } catch {
   }
-  function render() {
-    const data = [...entries2.values()].sort((a3, b2) => a3.name.localeCompare(b2.name, "pt-BR"));
+  function render(publishedEntries) {
+    const readOnly = Boolean(publishedEntries);
+    const data = [...publishedEntries ?? entries2.values()].sort((a3, b2) => a3.name.localeCompare(b2.name, "pt-BR"));
+    el("form").hidden = readOnly;
+    el("instructions").hidden = readOnly;
     el("count").textContent = data.length ? data.length + " clientes \xB7 " + currency2(data.reduce((s3, c4) => s3 + c4.amount, 0)) : "Cadastro separado";
     const list = el("list");
     list.replaceChildren();
     if (!data.length) return;
     const table = document.createElement("table");
     const head = table.createTHead().insertRow();
-    for (const label of ["Cliente", "T\xEDtulos", "Saldo cadastrado", "Emiss\xE3o", ""]) {
+    const labels = readOnly ? ["Cliente", "T\xEDtulos", "Saldo cadastrado"] : ["Cliente", "T\xEDtulos", "Saldo cadastrado", "Emiss\xE3o", ""];
+    for (const label of labels) {
       const th = document.createElement("th");
       th.textContent = label;
       th.scope = "col";
@@ -44749,7 +44753,11 @@ function configureLosses(currency2, readPdf, onChange) {
     const body = table.createTBody();
     for (const item of data) {
       const row = body.insertRow();
-      for (const value of [item.name + " (#" + item.id + ")", item.count, currency2(item.amount), item.date]) row.insertCell().textContent = value;
+      const name = item.id ? item.name + " (#" + item.id + ")" : item.name;
+      const values = [name, item.count || "\u2014", currency2(item.amount)];
+      if (!readOnly) values.push(item.date);
+      for (const value of values) row.insertCell().textContent = value;
+      if (readOnly) continue;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "plain";
@@ -44810,6 +44818,7 @@ function configureLosses(currency2, readPdf, onChange) {
   };
   render();
   return {
+    render,
     list(cnpj) {
       return [...entries2.values()].filter((item) => !cnpj || item.cnpj === cnpj).sort((a3, b2) => a3.name.localeCompare(b2.name, "pt-BR"));
     },
@@ -58502,7 +58511,6 @@ var base;
 var result;
 var billingBaseIds = /* @__PURE__ */ new Set();
 var activeReport;
-var localReport;
 var selected;
 var published;
 var financeCode = "";
@@ -58585,41 +58593,26 @@ function restoreView() {
   }
 }
 var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).then(async ([, report]) => {
-  localReport = report;
   syncFinanceField();
-  $2("local-report").hidden = !(base && localReport);
-  await refreshPublished();
-  if (!published && base && localReport) await showLocalReport();
-});
-async function showLocalReport() {
+  corrections.renderShortcut(weekly.savedReports());
+  if (!base || !report) return refreshPublished();
   const view = restoreView();
   const group = $2("group");
   if ([...group.options].some((option) => option.value === view.group)) group.value = view.group;
   if (typeof view.query === "string") $2("search").value = view.query;
-  await showReport(localReport, base, { resetFilters: false, clientId: view.clientId });
-  await weekly.restore();
-  corrections.renderShortcut(weekly.savedReports());
-}
-$2("local-report").onclick = async () => {
   try {
-    if (published) {
-      await showLocalReport();
-      alertUser("Voc\xEA est\xE1 vendo o relat\xF3rio salvo neste navegador.");
-    } else {
-      await refreshPublished();
-      if (published) alertUser("Voc\xEA est\xE1 vendo o relat\xF3rio publicado.");
-    }
+    activeReport = report;
+    await showReport(report, base, { resetFilters: false, clientId: view.clientId });
   } catch (error) {
-    alertUser("N\xE3o foi poss\xEDvel reabrir o relat\xF3rio. " + error.message, true);
+    activeReport = null;
+    alertUser("N\xE3o foi poss\xEDvel reabrir o \xFAltimo relat\xF3rio. " + error.message, true);
   }
-};
+});
 window.addEventListener("hashchange", () => corrections.renderShortcut(weekly.savedReports()));
 $2("clear").onclick = async () => {
   try {
     await localBase("readwrite");
     base = null;
-    localReport = null;
-    $2("local-report").hidden = true;
     result = null;
     activeReport = null;
     selected = null;
@@ -58681,11 +58674,8 @@ $2("import").onsubmit = async (event) => {
       corrections.renderShortcut(weekly.savedReports());
       $2("report").value = "";
     }
-    localReport = report;
-    $2("local-report").hidden = !(base && localReport);
     await publishReport(code2);
-    await refreshPublished();
-    if (published) alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
+    alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
   } catch (error) {
     alertUser(error.message + (result ? " O \xFAltimo resultado v\xE1lido continua vis\xEDvel." : ""), true);
   } finally {
@@ -58702,7 +58692,7 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
     published = null;
     publicWeekly.reset();
     $2("weekly").hidden = true;
-    $2("losses").hidden = false;
+    losses.render();
     $2("email").hidden = false;
   }
   billingBaseIds = baseIds;
@@ -58710,8 +58700,7 @@ async function showReport(report, baseBytes, { resetFilters = true, clientId = n
   activeReport = report;
   selected = clients.find((client) => client.id === clientId) ?? null;
   $2("summary").textContent = clients.length + " clientes \xB7 " + clients.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(clients.reduce((sum, c4) => sum + c4.total, 0));
-  $2("edition").textContent = "Relat\xF3rio deste navegador de " + report.date;
-  $2("local-report").textContent = "Ver relat\xF3rio publicado";
+  $2("edition").textContent = "Relat\xF3rio de " + report.date;
   $2("results").hidden = false;
   syncFinanceField();
   if (resetFilters) {
@@ -58870,8 +58859,8 @@ async function refreshPublished() {
     if (response.status === 404 || !document.location.hostname.endsWith(".vercel.app") && !response.ok) return;
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error);
+    if (activeReport && !published) return;
     published = payload.conteudo;
-    selected = null;
     result = published.clients.map((client) => ({
       ...client,
       id: client.id ?? "",
@@ -58880,13 +58869,10 @@ async function refreshPublished() {
     published.losses = published.losses.map((loss) => ({ ...loss, id: loss.id ?? "", count: loss.count ?? 0 }));
     activeReport = { date: published.date };
     $2("edition").textContent = "Relat\xF3rio de " + published.date;
-    $2("local-report").textContent = "Ver relat\xF3rio deste navegador";
-    $2("correction-shortcut").hidden = true;
-    syncFinanceField();
     $2("summary").textContent = result.length + " clientes \xB7 " + result.reduce((sum, c4) => sum + c4.titles.length, 0) + " t\xEDtulos vencidos \xB7 " + currency(result.reduce((sum, c4) => sum + c4.total, 0));
     $2("results").hidden = false;
     $2("email").hidden = true;
-    $2("losses").hidden = true;
+    losses.render(published.losses);
     publicWeekly.show(published.periods);
     renderList();
   } catch (error) {
