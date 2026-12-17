@@ -58592,27 +58592,62 @@ function restoreView() {
     return {};
   }
 }
-var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).then(async ([, report]) => {
-  syncFinanceField();
-  corrections.renderShortcut(weekly.savedReports());
-  if (!base || !report) return refreshPublished();
+var sourceKey = "top-control-fonte-relatorio";
+var savedLocalReport;
+var preferPublished = false;
+try {
+  preferPublished = localStorage.getItem(sourceKey) === "publicado";
+} catch {
+}
+function updateSourceButton() {
+  $2("report-source").hidden = !(base && savedLocalReport);
+  $2("report-source").textContent = published ? "Ver relat\xF3rio deste navegador" : "Ver relat\xF3rio publicado";
+}
+async function openLocalReport() {
   const view = restoreView();
   const group = $2("group");
   if ([...group.options].some((option) => option.value === view.group)) group.value = view.group;
   if (typeof view.query === "string") $2("search").value = view.query;
+  await showReport(savedLocalReport, base, { resetFilters: false, clientId: view.clientId });
+  await weekly.restore();
+  corrections.renderShortcut(weekly.savedReports());
+}
+var ready = Promise.all([restoreBase(), weekly.restore(), loadGoogleAccess()]).then(async ([, report]) => {
+  savedLocalReport = report;
+  syncFinanceField();
+  updateSourceButton();
+  if (!base || !report || preferPublished) {
+    await refreshPublished();
+    if (published || !base || !report) return;
+  }
   try {
-    activeReport = report;
-    await showReport(report, base, { resetFilters: false, clientId: view.clientId });
+    await openLocalReport();
   } catch (error) {
-    activeReport = null;
     alertUser("N\xE3o foi poss\xEDvel reabrir o \xFAltimo relat\xF3rio. " + error.message, true);
   }
 });
+$2("report-source").onclick = async () => {
+  await ready;
+  try {
+    if (published) await openLocalReport();
+    else await refreshPublished();
+    preferPublished = Boolean(published);
+    try {
+      localStorage.setItem(sourceKey, preferPublished ? "publicado" : "local");
+    } catch {
+    }
+    updateSourceButton();
+  } catch (error) {
+    alertUser("N\xE3o foi poss\xEDvel mudar o relat\xF3rio exibido. " + error.message, true);
+  }
+};
 window.addEventListener("hashchange", () => corrections.renderShortcut(weekly.savedReports()));
 $2("clear").onclick = async () => {
   try {
     await localBase("readwrite");
     base = null;
+    savedLocalReport = null;
+    updateSourceButton();
     result = null;
     activeReport = null;
     selected = null;
@@ -58674,6 +58709,8 @@ $2("import").onsubmit = async (event) => {
       corrections.renderShortcut(weekly.savedReports());
       $2("report").value = "";
     }
+    savedLocalReport = report;
+    updateSourceButton();
     await publishReport(code2);
     alertUser("Relat\xF3rio atualizado no endere\xE7o principal.");
   } catch (error) {
@@ -58859,7 +58896,7 @@ async function refreshPublished() {
     if (response.status === 404 || !document.location.hostname.endsWith(".vercel.app") && !response.ok) return;
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error);
-    if (activeReport && !published) return;
+    selected = null;
     published = payload.conteudo;
     result = published.clients.map((client) => ({
       ...client,
@@ -58873,7 +58910,10 @@ async function refreshPublished() {
     $2("results").hidden = false;
     $2("email").hidden = true;
     losses.render(published.losses);
+    $2("correction-shortcut").hidden = true;
     publicWeekly.show(published.periods);
+    syncFinanceField();
+    updateSourceButton();
     renderList();
   } catch (error) {
     alertUser("N\xE3o foi poss\xEDvel carregar o relat\xF3rio publicado. " + error.message, true);

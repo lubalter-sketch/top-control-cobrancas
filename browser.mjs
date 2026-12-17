@@ -87,22 +87,50 @@ function restoreView() {
   try { return JSON.parse(localStorage.getItem(viewKey)) ?? {}; }
   catch { return {}; }
 }
-const ready=Promise.all([restoreBase(),weekly.restore(),loadGoogleAccess()]).then(async([,report])=>{
-  syncFinanceField();
-  corrections.renderShortcut(weekly.savedReports());
-  if(!base || !report) return refreshPublished();
+const sourceKey='top-control-fonte-relatorio';
+let savedLocalReport;
+let preferPublished=false;
+try { preferPublished=localStorage.getItem(sourceKey)==='publicado'; } catch { /* Opção disponível nesta aba. */ }
+
+function updateSourceButton() {
+  $('report-source').hidden=!(base && savedLocalReport);
+  $('report-source').textContent=published ? 'Ver relatório deste navegador' : 'Ver relatório publicado';
+}
+
+async function openLocalReport() {
   const view=restoreView();
   const group=$('group');
-  if([...group.options].some(option=>option.value===view.group)) group.value=view.group;
-  if(typeof view.query==='string') $('search').value=view.query;
-  try {
-    activeReport=report;
-    await showReport(report,base,{resetFilters:false,clientId:view.clientId});
-  } catch(error) {
-    activeReport=null;
-    alertUser('Não foi possível reabrir o último relatório. '+error.message,true);
+  if ([...group.options].some(option=>option.value===view.group)) group.value=view.group;
+  if (typeof view.query==='string') $('search').value=view.query;
+  await showReport(savedLocalReport,base,{resetFilters:false,clientId:view.clientId});
+  await weekly.restore();
+  corrections.renderShortcut(weekly.savedReports());
+}
+
+const ready=Promise.all([restoreBase(),weekly.restore(),loadGoogleAccess()]).then(async([,report])=>{
+  savedLocalReport=report;
+  syncFinanceField();
+  updateSourceButton();
+  if (!base || !report || preferPublished) {
+    await refreshPublished();
+    if (published || !base || !report) return;
   }
+  try { await openLocalReport(); }
+  catch(error) { alertUser('Não foi possível reabrir o último relatório. '+error.message,true); }
 });
+
+$('report-source').onclick=async()=>{
+  await ready;
+  try {
+    if (published) await openLocalReport();
+    else await refreshPublished();
+    preferPublished=Boolean(published);
+    try { localStorage.setItem(sourceKey,preferPublished ? 'publicado' : 'local'); } catch { /* Opção disponível nesta aba. */ }
+    updateSourceButton();
+  } catch(error) {
+    alertUser('Não foi possível mudar o relatório exibido. '+error.message,true);
+  }
+};
 
 window.addEventListener('hashchange',()=>corrections.renderShortcut(weekly.savedReports()));
 
@@ -110,6 +138,8 @@ $('clear').onclick=async () => {
   try {
     await localBase('readwrite');
     base=null;
+    savedLocalReport=null;
+    updateSourceButton();
     result=null;
     activeReport=null;
     selected=null;
@@ -165,6 +195,8 @@ $('import').onsubmit=async event => {
       corrections.renderShortcut(weekly.savedReports());
       $('report').value='';
     }
+    savedLocalReport=report;
+    updateSourceButton();
     await publishReport(code);
     alertUser('Relatório atualizado no endereço principal.');
   } catch(error) {
@@ -345,7 +377,7 @@ async function refreshPublished() {
     if (response.status===404 || !document.location.hostname.endsWith('.vercel.app') && !response.ok) return;
     const payload=await response.json();
     if (!response.ok) throw Error(payload.error);
-    if (activeReport && !published) return;
+    selected=null;
     published=payload.conteudo;
     result=published.clients.map(client=>({
       ...client,id:client.id ?? '',
@@ -361,7 +393,10 @@ async function refreshPublished() {
     $('results').hidden=false;
     $('email').hidden=true;
     losses.render(published.losses);
+    $('correction-shortcut').hidden=true;
     publicWeekly.show(published.periods);
+    syncFinanceField();
+    updateSourceButton();
     renderList();
   } catch (error) {
     alertUser('Não foi possível carregar o relatório publicado. '+error.message,true);
